@@ -42,10 +42,21 @@ def _md_check(command, cwd, *, env=None, log=None, timeout=60):
     return result.stdout.strip()
 
 
+def _md_toolkits():
+    """Prefer the active compiler, then try other installed Colab toolkits."""
+    nvcc = shutil.which("nvcc")
+    roots = [Path(nvcc).resolve().parent.parent] if nvcc else []
+    local = Path("/usr/local")
+    roots += [local / "cuda", *sorted(local.glob("cuda-[0-9]*"), reverse=True)]
+    for home in dict.fromkeys(p.resolve() for p in roots):
+        if os.access(home / "bin/nvcc", os.X_OK):
+            yield home
+
+
 def _md_cuda(root):
     if os.environ.get("CUDA_VISIBLE_DEVICES", "0").strip() in ("", "-1"):
         raise RuntimeError("CUDA devices are hidden.")
-    if not shutil.which("nvidia-smi") or not shutil.which("nvcc"):
+    if not shutil.which("nvidia-smi"):
         raise RuntimeError("No NVIDIA GPU runtime with nvcc. Check Runtime > Change runtime type.")
     rows = _md_check(["nvidia-smi", "--query-gpu=name,compute_cap",
                       "--format=csv,noheader"], root).splitlines()
@@ -53,31 +64,48 @@ def _md_cuda(root):
         raise RuntimeError("No NVIDIA device detected.")
     name, capability = rows[0].rsplit(",", 1)
     sm = capability.strip().replace(".", "")
-    nvcc = Path(shutil.which("nvcc")).resolve()
-    codes = _md_check([str(nvcc), "--list-gpu-code"], root).split()
+    failures = []
+    for home in _md_toolkits():
+        try:
+            _md_probe(root, home, name, sm)
+        except RuntimeError as exc:
+            failures.append(f"{home.name}: {exc}")
+            continue
+        if failures:
+            print(f"Using {home} on {name}. " + " ".join(failures), flush=True)
+        return name.strip(), sm, str(home)
+    if not failures:
+        raise RuntimeError("No CUDA compiler found. Select a GPU runtime in Colab.")
+    raise RuntimeError(" ".join(failures) + " Try a fresh GPU runtime or another runtime version.")
+
+
+def _md_probe(root, home, name, sm):
+    env = _md_env(home)
+    codes = _md_check([str(home / "bin/nvcc"), "--list-gpu-code"], root, env=env).split()
     if not sm.isdigit() or f"sm_{sm}" not in codes:
         raise RuntimeError(f"The installed CUDA Toolkit cannot target {name} (SM {sm}).")
-    home = nvcc.parent.parent
     result = _md_check([sys.executable, "-I", "-S", "-c", _CUDA_PROBE,
-                        str(home / "lib64/libcudart.so")], root, env=_md_env(home))
+                        str(home / "lib64/libcudart.so")], root, env=env)
     try:
         status, count = map(int, result.splitlines()[-1].split())
     except (IndexError, ValueError) as exc:
         raise RuntimeError("Could not verify CUDA runtime availability.") from exc
     if status == 35:
         raise RuntimeError("The NVIDIA driver is incompatible with this CUDA runtime "
-                           "(cudaErrorInsufficientDriver, code 35). Try a fresh GPU runtime.")
+                           "(cudaErrorInsufficientDriver, code 35).")
     if status:
         raise RuntimeError(f"CUDA device detection failed (code {status}).")
     if count < 1:
         raise RuntimeError("No GPU visible to the CUDA runtime.")
-    return name.strip(), sm, str(home)
 
 
 def _md_env(cuda_home=None):
     # Ignore experimental FFT flags left over from other notebook runs.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("MD_", "MEGADOCK_"))}
     if cuda_home:
+        env["CUDA_HOME"] = str(cuda_home)
+        env["NVCC"] = f"{cuda_home}/bin/nvcc"
+        env["PATH"] = os.pathsep.join([f"{cuda_home}/bin", env.get("PATH", "")])
         env["LD_LIBRARY_PATH"] = os.pathsep.join(
             filter(None, [f"{cuda_home}/lib64", env.get("LD_LIBRARY_PATH")]))
     return env

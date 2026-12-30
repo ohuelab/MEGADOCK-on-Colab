@@ -46,6 +46,8 @@ def fake_check(command, cwd, **kwargs):
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / "lib64").mkdir()
+    (root / "bin").mkdir()
+    (root / "bin/nvcc").touch(mode=0o755)
     # A small stand-in for the shared CUDA runtime exercises ctypes in its child process.
     subprocess.run(["g++", "-x", "c++", "-", "-shared", "-fPIC",
                     "-o", root / "lib64/libcudart.so"], check=True, text=True, input="""
@@ -55,7 +57,16 @@ with TemporaryDirectory() as tmp:
             return std::atoi(std::getenv("TEST_STATUS"));
         }
     """)
+    # The default runtime fails while a second toolkit can see a GPU.
+    alternate = root / "cuda-12.8"
+    (alternate / "lib64").mkdir(parents=True)
+    (alternate / "bin").mkdir()
+    (alternate / "bin/nvcc").touch(mode=0o755)
+    subprocess.run(["g++", "-x", "c++", "-", "-shared", "-fPIC", "-o",
+                    alternate / "lib64/libcudart.so"], check=True, text=True, input=
+                   'extern "C" int cudaGetDeviceCount(int *count) { *count = 1; return 0; }')
     with patch.object(engine, "_md_check", fake_check), \
+            patch.object(engine, "_md_toolkits", return_value=[root]) as candidates, \
             patch("shutil.which", return_value=str(root / "bin/nvcc")), \
             patch.dict(os.environ, CUDA_VISIBLE_DEVICES="0", TEST_STATUS="35", TEST_COUNT="0"):
         cpu = engine.setup_engine(root)
@@ -63,11 +74,21 @@ with TemporaryDirectory() as tmp:
         with TestCase().assertRaisesRegex(RuntimeError, "code 35"):
             engine.setup_engine(root, "GPU")
         assert builds == ["cpu"]
+        candidates.return_value = [root, alternate]
+        for mode in ("Auto", "GPU"):
+            gpu = engine.setup_engine(root, mode)
+            assert gpu["device"] == "GPU" and gpu["cuda_home"] == str(alternate)
+            assert f"CUDA_HOME={alternate}" in gpu["build_command"]
+            env = engine._md_env(gpu["cuda_home"])
+            assert env["NVCC"] == str(alternate / "bin/nvcc")
+            assert env["LD_LIBRARY_PATH"].split(":")[0] == str(alternate / "lib64")
+        assert builds == ["cpu", "gpu", "gpu"]
+        candidates.return_value = [root]
         os.environ["TEST_STATUS"] = "0"
         assert engine.setup_engine(root)["device"] == "CPU"
         os.environ["TEST_COUNT"] = "1"
         gpu = engine.setup_engine(root)
         assert gpu["device"] == "GPU" and gpu["sm"] == "75"
         assert engine.setup_engine(root, "CPU")["device"] == "CPU"
-        assert builds == ["cpu", "cpu", "gpu", "cpu"]
-print("PASS  CUDA driver mismatch, explicit GPU, zero devices, working GPU and explicit CPU")
+        assert builds == ["cpu", "gpu", "gpu", "cpu", "gpu", "cpu"]
+print("PASS  CUDA driver mismatch, alternate toolkit, explicit GPU, zero devices, working GPU and explicit CPU")

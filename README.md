@@ -42,7 +42,7 @@ Step 3 shows the top five poses. Change `top_poses` or enter a specific `rank` a
 
 Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complexes and `viewer.html`. Each pose is saved in mmCIF. The ZIP also includes PDB copies when all selected poses fit the format. Multi-character author chain IDs are retained in mmCIF. If both partners use the same ID, the ligand chain receives a suffix such as `_2`. The manifest records settings, the source revision, checksums and separate chain mappings for mmCIF (`mmcif_chains`) and PDB (`complex_chains`).
 
-If you see `cudaErrorInsufficientDriver` (code 35) in an older copy, open the current notebook above. It checks the CUDA runtime before building. If the check fails, step 2 explains why and continues on CPU. To retry on GPU, use a fresh GPU runtime and run all three steps again.
+If you see `cudaErrorInsufficientDriver` (code 35), the selected CUDA runtime cannot use the NVIDIA driver. The notebook checks the active toolkit and tries other installed CUDA toolkits before falling back to CPU. To retry on GPU, open the current notebook in a fresh GPU runtime. You can also select a [different Colab runtime version](https://research.google.com/colaboratory/runtime-version-faq.html) under *Runtime → Change runtime type* if available.
 
 The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with WebGL and an internet connection. Offline, without WebGL or for structures outside PDB limits, the viewer switches to a Cα trace with the same rotation, zoom, pose selection and overlay controls.
 
@@ -54,7 +54,7 @@ Use docking scores to rank poses for one protein pair. Use the PPI score *E* to 
 
 <img src="assets/ppi-score.png" width="640" alt="Distribution of PPI scores E across protein pairs in the original study">
 
-*Distribution of E across protein pairs* ｜ タンパク質ペア間の PPIスコア E の分布
+*Distribution of E across protein pairs* ｜ タンパク質ペア間のPPIスコア E の分布
 
 | Predict an interaction if | Approximate precision (positive predictive value) |
 | :--- | ---: |
@@ -68,25 +68,27 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 [統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/dd120635bb20efe39d36b67db4c3fa015da0c382/doc/README_ja.md)
 
-「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖で試せる。初回のビルドには数分かかる。GPUが使える場合は自動で選択される。
+「ランタイム」から「すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖を使ってドッキングを試せます。初回のビルドには数分かかります。GPUが利用できる場合は、自動的にGPUで計算します。
 
-1. `receptor` と `ligand` にPDB IDを入力するか、手元のファイルを使う側で `Upload` を選ぶ。鎖を指定する場合は `1CGI:E` や `Upload:A,B` のように入力する。1つのファイルのA鎖とB鎖を使う場合は `Upload:A` と `Reuse:B` を指定する。Colabの「ファイル」に追加済みなら `model.cif:A` のようにファイル名で指定できる。
-2. `predictions` は、PPI予測には標準の `10800`、GPUでの高速ドッキングには `3600` を選ぶ。どちらも3,600回転で、それぞれ各回転の上位3件または1件を保存する。
-3. スコアを選ぶと候補構造が切り替わる。重ね合わせには `Overlay` を使う。結果を保存するには `download_zip` にチェックを入れ、最後のコードセルだけを再実行する。
+1. `receptor` と `ligand` の各欄にPDB IDを入力してください。手元のファイルを使う場合は、該当する欄で `Upload` を選びます。鎖を指定するときは `1CGI:E` や `Upload:A,B` のように入力します。同じファイルのA鎖とB鎖を使う場合は、`Upload:A` と `Reuse:B` を指定してください。Colabの「ファイル」に追加済みの構造は、`model.cif:A` のようにファイル名で指定できます。
+2. `predictions` で保存する候補数を選びます。PPI予測には標準の `10800`（各回転の上位3件）、GPUでの高速ドッキングには `3600`（各回転の1位）を選んでください。どちらも3,600回転で計算します。
+3. スコアを選ぶと、表示する候補構造が切り替わります。`Overlay` を選ぶと、複数の候補を重ねて表示できます。結果を保存するには、`download_zip` にチェックを入れ、最後のコードセルだけを再実行してください。
 
-RCSBから取得した構造とアップロードしたmmCIFは、鎖を選んだ後もmmCIFのまま計算する。PDBとmmCIFの組み合わせも指定できる。計算対象は最初のモデルに含まれる標準アミノ酸の重原子である。異方性変位の情報（`ANISOU`、`SIGUIJ` など）は除外し、占有率と等方性B因子は保持する。
+RCSBから取得した構造やアップロードしたmmCIFファイルは、鎖を選んだ後もmmCIFのまま計算に使います。PDBとmmCIFを組み合わせることもできます。計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。異方性変位の情報（`ANISOU`、`SIGUIJ` など）は除外し、占有率と等方性B因子は保持します。
 
-ZIPには複合体のmmCIFを収録し、PDBの書式に収まる場合はPDBも収録する。複数文字の鎖IDはmmCIFに保持し、受容体と重複するリガンドの鎖IDには `_2` などを付ける。各形式の鎖IDの対応は `run.json` で確認できる。
+ZIPには複合体のmmCIFファイルが含まれます。PDB形式で表せる場合は、PDBファイルも含まれます。mmCIFでは複数文字の鎖IDを保持します。受容体とリガンドの鎖IDが重複した場合は、リガンド側の鎖IDに `_2` などを付けます。各形式の鎖IDの対応は `run.json` で確認できます。
 
-旧版で `cudaErrorInsufficientDriver`（コード35）が出た場合は、最新版を開き直す。最新版はビルド前にCUDAの動作を確認し、GPUを使用できないときは理由を表示してCPUで計算を続行する。
+エラー35（`cudaErrorInsufficientDriver`）は、選択されたCUDAランタイムがNVIDIAドライバを利用できない場合に発生します。最新版では、ほかに利用できるCUDA Toolkitがインストールされていれば、自動で切り替えてGPUで計算します。利用できるものがない場合は、理由を表示してCPUで計算を続けます。
 
-非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去する。
+GPUで再試行するには、最新版のノートブックを新しいGPUランタイムで開いてください。「ランタイム」から「ランタイムのタイプを変更」を選び、[別のランタイムバージョン](https://research.google.com/colaboratory/runtime-version-faq.html)を選択できる場合は、そちらもお試しください。
+
+非公開の構造を扱う場合は、Colabでの処理が許可されていることを事前にご確認ください。ノートブックを共有する前に、出力を消去してください。
 
 ### PPIスコア E による相互作用予測
 
-同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使う。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測される。*E* が小さくても、相互作用がないとは断定できない。
+同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使います。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測されます。*E* が小さくても、相互作用がないとは断定できません。
 
-*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表す。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安である。[PPIスコアの分布図](assets/ppi-score.png)も参照。
+*E* は、ドッキングスコアの最高値と平均値の差を、保存した全候補のスコアの標準偏差で割った値です。以下の表は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安です。[PPIスコアの分布図](assets/ppi-score.png)もご覧ください。
 
 | 相互作用ありと予測する条件 | 適合率（陽性的中率）の目安 |
 | :--- | ---: |
@@ -94,7 +96,7 @@ ZIPには複合体のmmCIFを収録し、PDBの書式に収まる場合はPDBも
 | *E* > 10 | 約50% |
 | *E* > 12 | 約80% |
 
-例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアであった。適合率はデータセットによって変わる。個々のペアの結合確率を表すものではない。
+例えば、従来の評価では、*E* > 12 を満たしたペアのうち、約80%が実際に相互作用していました。適合率はデータセットによって変わります。この適合率は、個々のペアの結合確率を表すものではありません。
 
 出典　[大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
 
