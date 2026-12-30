@@ -7,25 +7,19 @@ Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or 
 
 ## Try it
 
-1. [Open the notebook](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb). For faster runs, choose a GPU under *Runtime → Change runtime type*. CPU runtimes also work.
-2. Choose the inputs in step 1. For the bundled settings, leave `1CGI:E` and `1CGI:I` unchanged. Set `rotations` to `24` for a quick test or leave it at `3600` for the original sampling.
-3. Select *Runtime → Run all*. If prompted, choose one file for the receptor, then one for the ligand. The first run compiles MEGADOCK. Later runs reuse the build in the same runtime.
-4. Click a score to switch poses or select **Overlay** to compare them. Check `download_zip` and rerun step 3 to save your results before the runtime closes.
+1. [Open the notebook](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) and select *Runtime → Run all* to try the example. The first run compiles MEGADOCK. Colab uses the GPU if available and falls back to the CPU.
+2. For your own structures, type into the `receptor` and `ligand` fields or select `Upload` in either field. Run all cells again.
+3. Click a score to view a pose or choose `Overlay` to compare poses. Check `download_zip` and rerun only step 3 to save your results.
 
 ## Input examples
 
-| Source | ID or file | File chains | Result |
-| --- | --- | --- | --- |
-| PDB ID | `1CGI:E` | Ignored | Chain E from RCSB |
-| PDB ID | `1CGI:E,I` | Ignored | Both chains as one partner |
-| Upload | Ignored | Blank | All protein chains from one PDB or mmCIF file |
-| Upload | Ignored | `A,B` | Two chains from the uploaded structure |
-| Runtime file | `model.cif` | `A` | Chain A of a file already in the Colab working directory |
-| Reuse receptor file | Ignored | `I` | Chain I of the original receptor input, without a second upload |
-
-For example, to dock a downloaded receptor against a local ligand, keep the receptor on **PDB ID** and switch only the ligand to **Upload**. To split a single file, upload it for the receptor, select its chain and use **Reuse receptor file** for the ligand with a different chain.
-
-For repeated runs, upload a file once using Colab's Files pane. Choose **Runtime file** and enter just the filename in the ID or file field. The file must be in the current working directory (usually `/content`). This also works if your browser cannot display the upload prompt.
+| Receptor | Ligand | What to expect |
+| --- | --- | --- |
+| `1CGI:E` | `1CGI:I` | Example using chains E and I from RCSB |
+| `1CGI:E` | `Upload` | One PDB ID and one file |
+| `Upload` | `Upload` | Two separate PDB or mmCIF files |
+| `Upload:A,B` | `Reuse:C` | One upload, with chains A and B against chain C |
+| `model.cif:A` | `model.cif:B` | A file already in the Colab working directory (usually `/content`) |
 
 The notebook downloads the deposited asymmetric unit from RCSB. Use an uploaded assembly if you need a specific biological assembly. Chain names are case-sensitive author IDs. An empty chain selection includes every protein chain. The first model supplies standard amino-acid `ATOM` records. Hydrogen, water, heteroatoms and nonstandard residues are excluded. One alternate conformer per residue is retained. Check the reported chain and atom counts before interpreting a run.
 
@@ -33,13 +27,14 @@ Uploads go to your Colab runtime. Only use structures you may process there. Coo
 
 ## Settings and results
 
-| Setting | Default | Use |
-| --- | --- | --- |
-| `device` | Auto | Try a supported NVIDIA GPU and CUDA compiler, with CPU fallback. Select GPU to require it. |
-| `rotations` | 3600 | Use 24 or 360 for tests, 3600 for standard sampling or 54000 for finer sampling. |
-| `poses_per_rotation` | 3 | Retain up to three translations at each orientation. Use 1 for the fast single-GPU path. |
-| `max_poses` | 0 | Save all predictions, or specify a smaller positive count. |
-| `top_poses` / `rank` | 5 / 1 | Export the top poses plus a specific rank. Rerun only step 3 to change these. |
+Choose the number of predictions in step 2. Both options sample 3,600 rotations.
+
+| `predictions` | Poses per rotation | Use |
+| ---: | ---: | --- |
+| `10800` | 3 | Standard docking and PPI prediction (default) |
+| `3600` | 1 | Fast GPU docking |
+
+Step 3 shows the top five poses. Change `top_poses` or enter a specific `rank` and rerun just that cell.
 
 Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings.
 
@@ -50,6 +45,10 @@ The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with
 Use docking scores to rank poses for one protein pair. Use the PPI score *E* to compare different pairs under the same conditions. Higher *E* suggests a greater likelihood of interaction. A low score does not rule out an interaction.
 
 *E* is the z-score of the highest docking score relative to all saved scores, using the population standard deviation. It is undefined when all scores are identical and does not measure binding free energy. For the historical thresholds below, keep the default 3,600 rotations, three poses per rotation and all 10,800 scores.
+
+<img src="assets/ppi-score.png" width="640" alt="Distribution of PPI scores E across protein pairs in the original study">
+
+*Distribution of E across protein pairs* ｜ タンパク質ペア間の PPIスコア E の分布
 
 | Predict an interaction if | Approximate precision (positive predictive value) |
 | :--- | ---: |
@@ -63,12 +62,11 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 [統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
 
-受容体とリガンドの入力方法を、それぞれの欄で選べます。初期設定のまま「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖を使って計算できます。初回はビルドに数分かかります。
+「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖で試せます。初回のビルドには数分かかります。GPUが使える場合は自動で選択されます。
 
-1. PDB IDで指定する場合は、`1CGI:E` のように入力します。複数の鎖をまとめて使う場合は、`1CGI:E,I` のように指定します。
-2. 手元のファイルを使う場合は、その側の入力方法を `Upload` に変更します。ファイルの鎖名欄を空欄にすると、すべてのタンパク質鎖が選ばれます。1つのファイルから異なる鎖を取り出す場合は、リガンド側で `Reuse receptor file` を選びます。
-3. Colab左側の「ファイル」から作業ディレクトリ（通常は `/content`）にアップロードした場合は、`Runtime file` を選び、`model.pdb` のようにファイル名のみを入力します。同じランタイム内では、再度アップロードせずに使えます。
-4. 上位候補は、スコアをクリックすると切り替わります。重ねて比較するときは `Overlay` を選びます。WebGLが使えない場合やオフラインの場合も、Cα原子を結んだ構造を回転・比較できます。`download_zip` にチェックを入れ、最後のセルだけを再実行すると、結果をまとめて保存できます。
+1. `receptor` と `ligand` にPDB IDを入力するか、手元のファイルを使う側で `Upload` を選びます。鎖を指定する場合は `1CGI:E` や `Upload:A,B` のように入力します。1つのファイルのA鎖とB鎖を使う場合は `Upload:A` と `Reuse:B` を指定します。Colabの「ファイル」に追加済みなら `model.cif:A` のようにファイル名で指定できます。
+2. `predictions` は、PPI予測には標準の `10800`、GPUでの高速ドッキングには `3600` を選びます。どちらも3,600回転で、それぞれ各回転の上位3件または1件を保存します。
+3. スコアを選ぶと候補構造が切り替わります。重ね合わせには `Overlay` を使います。結果を保存するには `download_zip` にチェックを入れ、最後のコードセルだけを再実行してください。
 
 計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
 
@@ -76,7 +74,7 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使います。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測されます。*E* が小さくても、相互作用がないとは断定できません。
 
-*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表します。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安です。
+*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表します。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安です。[PPIスコアの分布図](assets/ppi-score.png)もご覧ください。
 
 | 相互作用ありと予測する条件 | 適合率（陽性的中率）の目安 |
 | :--- | ---: |

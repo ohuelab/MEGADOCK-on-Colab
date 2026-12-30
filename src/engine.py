@@ -2,7 +2,6 @@
 
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
@@ -104,20 +103,11 @@ def setup_engine(root: Path, device: str = "Auto") -> dict:
     return build("CPU")
 
 
-def run_docking(engine: dict, work: Path, rotations: int, per_rotation: int,
-                count: int, output_name: str = "dock.out") -> dict:
+def run_docking(engine: dict, work: Path, count: int) -> dict:
     """Run one job, reporting the actual command and output file."""
-    if any(type(x) is not int for x in (rotations, per_rotation, count)):
-        raise ValueError("Rotations, poses per rotation and output count must be integers.")
-    if rotations not in (1, 3, 24, 360, 3600, 54000):
-        raise ValueError("Choose 1, 3, 24, 360, 3600 or 54000 rotations.")
-    if not 1 <= per_rotation <= 100:
-        raise ValueError("Choose 1 to 100 poses per rotation in this notebook.")
-    if not 1 <= count <= rotations * per_rotation:
-        raise ValueError(f"Choose 1 to {rotations * per_rotation} output poses.")
-    if not isinstance(output_name, str) or not re.fullmatch(
-            r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.out", output_name):
-        raise ValueError("Use a simple output name such as dock.out, without directory names.")
+    rotations = 3600
+    per_rotation = count // rotations
+    output_name = "dock.out"
     work = Path(work).resolve()
     for filename in ("receptor.pdb", "ligand.pdb"):
         if not (work / filename).is_file() or not (work / filename).stat().st_size:

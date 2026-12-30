@@ -53,26 +53,16 @@ intro = cell("welcome", f"""
 
 inputs = form("choose-inputs", '''
     #@title 1 · Choose structures ｜ 構造を選ぶ
-    #@markdown **PDB ID** · Enter `1CGI:E` for one chain, `1CGI:E,I` for two, or `1CGI` for all protein chains. Chain IDs are case-sensitive.
+    #@markdown Enter a PDB ID or select `Upload` for either partner. Add `:A` or `:A,B` to select chains.
     #@markdown
-    #@markdown **Upload** · Choose a PDB or mmCIF file when prompted. Enter chain IDs such as `A,B` in the file chains field or leave it blank for all.
+    #@markdown PDB IDを入力するか、手元のファイルを使う側で `Upload` を選択。鎖の指定例は `1CGI:E`、`Upload:A,B`。
+    receptor = "1CGI:E" #@param ["1CGI:E", "Upload"] {allow-input: true}
+    ligand = "1CGI:I" #@param ["1CGI:I", "Upload", "Reuse"] {allow-input: true}
+    #@markdown One file, two chains ｜ 同じファイルの別の鎖を使う例　`Upload:A` ＋ `Reuse:B`
     #@markdown
-    #@markdown **Runtime file** · Already uploaded via Colab’s Files pane? Enter the filename, e.g. `model.pdb`, in the ID or file field.
+    #@markdown Colab Files ｜ アップロード済みのファイル名も指定可能　`model.cif:A`
     #@markdown
-    #@markdown 手元のファイルを使う側だけ `Upload` を選びます。Colabの「ファイル」に追加済みなら `Runtime file` を選び、ファイル名を入力します。鎖名は空欄で全鎖を使います。
-    #@markdown
-    #@markdown **Receptor** · 受容体
-    receptor_source = "PDB ID" #@param ["PDB ID", "Upload", "Runtime file"]
-    receptor_id_or_file = "1CGI:E" #@param {type:"string"}
-    receptor_file_chains = "" #@param {type:"string"}
-    #@markdown **Ligand** · リガンド
-    #@markdown
-    #@markdown To split one structure, choose `Reuse receptor file` and specify the ligand chains below.
-    #@markdown 受容体と同じファイルを使う場合は `Reuse receptor file` を選び、`ligand_file_chains` に鎖名を指定します。
-    ligand_source = "PDB ID" #@param ["PDB ID", "Upload", "Runtime file", "Reuse receptor file"]
-    ligand_id_or_file = "1CGI:I" #@param {type:"string"}
-    ligand_file_chains = "" #@param {type:"string"}
-    #@markdown Only the first model and standard protein heavy atoms are used. Upload only data you may process in Colab. Clear outputs before sharing private structures.
+    #@markdown Only upload structures you may process in Colab. Clear private outputs before sharing.
 
     import importlib.util
     import subprocess
@@ -84,44 +74,32 @@ inputs = form("choose-inputs", '''
     if importlib.util.find_spec("gemmi") is None:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gemmi==0.7.5"], check=True)
 ''', ["structures.py", "inputs.py"], '''
-    prepared = get_inputs(root, (receptor_source, receptor_id_or_file, receptor_file_chains),
-                          (ligand_source, ligand_id_or_file, ligand_file_chains))
+    prepared = get_inputs(root, receptor, ligand)
     show_inputs(prepared[1])
 ''')
 
 run = form("run-docking", '''
     #@title 2 · Run docking ｜ ドッキングを実行する
-    #@markdown **Auto** uses a compatible NVIDIA GPU when available, otherwise CPU. Select GPU to require CUDA.
-    #@markdown
-    #@markdown **Original settings** · 3,600 rotations × 3 poses = 10,800 predictions. Use 1 pose per rotation for the fast GPU path. Use 24 rotations for a quick test.
-    #@markdown
-    #@markdown 従来の設定は3,600回転、各回転3候補です。動作確認には24回転、GPUで速度を重視する場合は各回転1候補を選びます。
-    device = "Auto" #@param ["Auto", "GPU", "CPU"]
-    rotations = "3600" #@param ["24", "360", "3600", "54000"]
-    poses_per_rotation = 3 #@param {type:"integer", min:1, max:100}
-    #@markdown `max_poses` limits the number of saved rows. Use `0` to keep all. 0で全候補を保存します。
-    max_poses = 0 #@param {type:"integer", min:0}
-    output_name = "dock.out" #@param {type:"string"}
+    #@markdown **10,800** · PPI prediction ／ 相互作用予測（標準）　 **3,600** · Fast GPU docking ／ 高速ドッキング
+    predictions = "10800" #@param ["10800", "3600"]
+    #@markdown Both use 3,600 rotations. GPU when available, otherwise CPU. ｜ どちらも3,600回転。GPU・CPUは自動選択。
 
     job = archive = viewer = None
     if globals().get("prepared") is None:
         raise ValueError("Complete step 1 before running docking.")
 ''', ["engine.py", "results.py", "display.py"], '''
-    job = docking_job(root, prepared, device, int(rotations), poses_per_rotation,
-                      max_poses, output_name.strip())
+    job = docking_job(root, prepared, int(predictions))
     show_scores(job)
 ''')
 
 inspect = form("inspect-poses", '''
     #@title 3 · Explore poses and save ｜ 候補を比較して保存する
-    #@markdown Select a score to switch poses. **Overlay** compares the exported poses. Set `rank` to include a specific result outside the top list.
-    #@markdown
-    #@markdown 表示する上位件数と、個別に見たい順位を選べます。このセルだけ再実行すれば、ドッキングをやり直さずに表示や保存対象を変えられます。
+    #@markdown Click a score to switch poses. Use `Overlay` to compare them. ｜ スコアを選んで構造を切り替え、`Overlay` で重ねて表示。
     top_poses = 5 #@param {type:"slider", min:1, max:20, step:1}
     rank = 1 #@param {type:"integer", min:1}
-    #@markdown ZIP · Complex PDBs, prepared inputs, raw results, scores.csv, run.json, log and 3D viewer. To save the ZIP to your computer, check the box before running this cell.
+    #@markdown Check to save the ZIP. Rerun just this cell to change ranks or download again.
     #@markdown
-    #@markdown ダウンロードするには、下の欄にチェックを入れてこのセルを実行します。ランタイムの終了前に保存してください。
+    #@markdown ZIPの保存は下の欄にチェック。順位の変更や再ダウンロードはこのセルだけ再実行。
     download_zip = False #@param {type:"boolean"}
 ''', [], '''
     archive = viewer = None
@@ -134,12 +112,16 @@ inspect = form("inspect-poses", '''
         files.download(str(archive))
 ''')
 
-notes = cell("notes", """
+notes = cell("notes", f"""
     ### Predicting protein interactions with the PPI score ｜ PPIスコア E の見方
 
     Docking scores rank poses within a protein pair. To compare different pairs, use the PPI score *E*. Under the same conditions, a higher *E* suggests a greater likelihood of interaction. A low *E* does not rule out an interaction.
 
     同じタンパク質ペアの候補構造を順位付けするにはドッキングスコアを、異なるペアを比較するにはPPIスコア *E* を使う。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測される。*E* が小さくても、相互作用がないとは断定できない。
+
+    <img src="{RAW}/assets/ppi-score.png" width="640" alt="Distribution of PPI scores E across protein pairs" style="background:white;max-width:100%">
+
+    *Distribution of E across protein pairs in the earlier study* ｜ 従来の評価で得られたタンパク質ペア間の PPIスコア E の分布
 
     | Predict an interaction if ｜ 相互作用ありと予測する条件 | Approximate precision (PPV) ｜ 適合率（陽性的中率）の目安 |
     | :--- | ---: |
@@ -171,10 +153,10 @@ legacy = cell("unified-notebook", f"""
 
     [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)]({COLAB})
 
-    [Open the unified notebook]({COLAB}) and select **Upload** for one or both structures in step 1.
+    [Open the unified notebook]({COLAB}) and choose **Upload** in the receptor or ligand field in step 1.
     You can also use a PDB ID for the other partner.
 
-    [統合版を開く]({COLAB}) → 手順1で、ファイルを使う側の入力方法に `Upload` を選んでください。受容体とリガンドの両方をアップロードすることもできます。
+    [統合版を開く]({COLAB}) → 手順1でファイルを使う側の欄から `Upload` を選んでください。受容体とリガンドの両方をアップロードすることもできます。
 """)
 
 

@@ -2,7 +2,6 @@
 
 import csv
 from hashlib import sha256
-import re
 from datetime import datetime, timezone
 import json
 import math
@@ -14,19 +13,13 @@ import tempfile
 import zipfile
 
 
-def docking_job(root, inputs, device, rotations, per_rotation, limit, output_name):
+def docking_job(root, inputs, predictions):
     if inputs is None:
         raise ValueError("Prepare both structures in step 1 first.")
     folder, info = inputs
-    if type(per_rotation) is not int or not 1 <= per_rotation <= 100:
-        raise ValueError("Choose 1 to 100 poses per rotation.")
-    total = rotations * per_rotation
-    if type(limit) is not int or not 0 <= limit <= total:
-        raise ValueError(f"Set max_poses to 0 for all predictions or choose 1 to {total:,}.")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.out", output_name):
-        raise ValueError("Choose a simple .out filename such as dock.out.")
-    count = limit or total
-    engine = setup_engine(root, device)
+    if type(predictions) is not int or predictions not in (3600, 10800):
+        raise ValueError("Choose 3,600 or 10,800 predictions.")
+    engine = setup_engine(root, "Auto")
     stamp = datetime.now(timezone.utc)
     work = Path(tempfile.mkdtemp(prefix=stamp.strftime("megadock-%Y%m%d-%H%M%S-"), dir=root))
     for role in ("receptor", "ligand"):
@@ -34,9 +27,9 @@ def docking_job(root, inputs, device, rotations, per_rotation, limit, output_nam
         if sha256(path.read_bytes()).hexdigest() != info[role]["prepared_sha256"]:
             raise ValueError("An input changed. Run step 1 again.")
         shutil.copyfile(path, work / path.name)
-    print(f"{engine['gpu'] or engine['device']}  ·  {rotations:,} rotations  ·  "
-          f"{count:,} predictions  ·  {work.name}", flush=True)
-    run = run_docking(engine, work, rotations, per_rotation, count, output_name)
+    print(f"{engine['gpu'] or engine['device']}  ·  {predictions:,} predictions", flush=True)
+    run = run_docking(engine, work, predictions)
+    output_name = run["settings"]["output_name"]
     scores = write_scores(work / output_name, work / "scores.csv")
     files = ("receptor.pdb", "ligand.pdb", output_name, "scores.csv", "docking.log")
     fingerprints = {f: sha256((work / f).read_bytes()).hexdigest() for f in files}

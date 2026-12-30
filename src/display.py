@@ -40,15 +40,12 @@ def show_scores(job):
     if e is None:
         note = ("E is undefined because all saved scores are identical."
                 "<br>保存したスコアの標準偏差が0のため、E は算出できない。")
-    elif settings["rotations"] < 3600:
-        note = ("This short run is for testing only. Use the default settings for PPI screening."
-                "<br>今回は動作確認用の計算。相互作用の予測には初期設定を推奨。")
+    elif len(scores) == 3600:
+        note = ("For the PPI thresholds below, rerun steps 2 and 3 with 10,800 predictions."
+                "<br>末尾のPPI予測の目安を使うには、10,800候補で手順2と3を再実行。")
     else:
         note = ("Among pairs tested under the same conditions, a higher <i>E</i> suggests a more likely interaction."
                 "<br>同じ条件で比較した場合、PPIスコア <i>E</i> が大きいペアほど相互作用する可能性が高いと予測される。")
-        if (settings["rotations"], settings["per_rotation"], len(scores)) != (3600, 3, 10800):
-            note += ("<br>The reference thresholds below assume 3,600 rotations × 3 poses with all 10,800 scores."
-                     "<br>末尾の表は、3,600回転で各3候補を残し、全10,800件を使う場合の目安。")
     display(HTML(f"""
     <div style="font:14px/1.5 system-ui;color:#153449;background:#f2f7f9;border-radius:12px;overflow:hidden">
       <div style="display:flex;flex-wrap:wrap;background:#0b2438;color:white;padding:15px 20px;gap:12px">{cards}</div>

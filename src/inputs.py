@@ -36,22 +36,23 @@ def get_inputs(root, receptor, ligand):
     folder = Path(tempfile.mkdtemp(prefix="inputs-", dir=root))
     seen = {}
     info = {}
-    for role, (mode, entry, upload_chains) in (("receptor", receptor), ("ligand", ligand)):
-        if mode == "PDB ID":
-            code, _, chains = entry.strip().partition(":")
-            code = code.strip().upper()
+    for role, spec in (("receptor", receptor), ("ligand", ligand)):
+        entry, _, chains = spec.strip().partition(":")
+        entry, chains = entry.strip(), chains.strip()
+        if entry.lower() == "upload":
+            payload, label, mode = upload_one(role), "Upload", "Upload"
+        elif entry.lower() == "reuse":
+            if role != "ligand":
+                raise ValueError("Reuse is only available for the ligand.")
+            payload, label, mode = first_payload, first_label, "Reuse receptor file"
+        elif entry.lower().endswith((".pdb", ".cif", ".mmcif")):
+            payload, label = runtime_structure(entry)
+            mode = "Runtime file"
+        else:
+            code = entry.upper()
             if code not in seen:
                 seen[code] = fetch_structure(code)
-            payload, label = seen[code], code
-        elif mode == "Upload":
-            payload, label, chains = upload_one(role), "Upload", upload_chains
-        elif mode == "Runtime file":
-            payload, label = runtime_structure(entry)
-            chains = upload_chains
-        elif role == "ligand" and mode == "Reuse receptor file":
-            payload, label, chains = first_payload, first_label, upload_chains
-        else:
-            raise ValueError(f"Unknown input choice for {role}.")
+            payload, label, mode = seen[code], code, "PDB ID"
         if not payload:
             raise ValueError(f"Empty {role} file.")
         if role == "receptor":
