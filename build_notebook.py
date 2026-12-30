@@ -1,0 +1,163 @@
+"""Assemble a standalone Colab notebook. Requires only the Python standard library."""
+
+import json
+from pathlib import Path
+from textwrap import dedent
+
+
+ROOT = Path(__file__).resolve().parent
+NAME = "MEGADOCK_on_Colab.ipynb"
+REPO = "ohuelab/MEGADOCK-on-Colab"
+COLAB = f"https://colab.research.google.com/github/{REPO}/blob/main/{NAME}"
+RAW = f"https://raw.githubusercontent.com/{REPO}/main"
+
+
+def source(name):
+    return (ROOT / "src" / name).read_text(encoding="utf-8").rstrip()
+
+
+def cell(label, text, code=False):
+    record = dict(cell_type="code" if code else "markdown", metadata={"id": label},
+                  source=dedent(text).strip().splitlines(keepends=True))
+    if code:
+        record.update(execution_count=None, outputs=[])
+        record["metadata"]["cellView"] = "form"
+    return record
+
+
+def form(label, controls, modules, command):
+    parts = [dedent(controls).strip(), *(source(p) for p in modules), dedent(command).strip()]
+    return cell(label, "\n\n\n".join(parts), code=True)
+
+
+def write(name, cells, gpu=True):
+    metadata = dict(colab={"provenance": [], "toc_visible": False},
+                    kernelspec={"name": "python3", "display_name": "Python 3"},
+                    language_info={"name": "python"})
+    if gpu:
+        metadata["accelerator"] = "GPU"
+    nb = dict(nbformat=4, nbformat_minor=0, metadata=metadata, cells=cells)
+    (ROOT / name).write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+intro = cell("welcome", f"""
+    ![MEGADOCK on Colab · 4.2.0]({RAW}/assets/header.svg)
+
+    **Try the example** · Select *Runtime → Run all* to dock chains E and I of [1CGI](https://www.rcsb.org/structure/1CGI).
+    Choose a GPU runtime for faster execution. The first build takes a few minutes.
+
+    「ランタイム → すべてのセルを実行」で、1CGIのE鎖とI鎖を使った計算を試せます。初回のみビルドに数分かかります。
+
+    [Project](https://github.com/{REPO}) · [Command guide](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README.md) · [日本語ガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
+""")
+
+inputs = form("choose-inputs", '''
+    #@title 1 · Choose structures ｜ 構造を選ぶ
+    #@markdown **PDB ID** · Enter `1CGI:E`, `1CGI:E,I` or just `1CGI` for all protein chains. IDs use author chain names.
+    #@markdown
+    #@markdown **Upload** · Select a PDB or mmCIF file when prompted. Leave upload chains blank for all, or use `A,B`. The PDB ID field is ignored.
+    #@markdown
+    #@markdown ファイルを使う側だけ `Upload` に変更します。鎖名は大文字と小文字を区別します。同じ構造の別の鎖を使うには `Reuse receptor file` を選び、下の鎖名欄に指定します。
+    #@markdown ---
+    #@markdown **Receptor** · 受容体
+    receptor_source = "PDB ID" #@param ["PDB ID", "Upload"]
+    receptor_pdb = "1CGI:E" #@param {type:"string"}
+    receptor_upload_chains = "" #@param {type:"string"}
+    #@markdown **Ligand** · リガンド
+    ligand_source = "PDB ID" #@param ["PDB ID", "Upload", "Reuse receptor file"]
+    ligand_pdb = "1CGI:I" #@param {type:"string"}
+    ligand_file_chains = "" #@param {type:"string"}
+    #@markdown Only the first model and standard protein heavy atoms are used. Upload only data you may process in Colab. Clear outputs before sharing private structures.
+
+    import importlib.util
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    prepared = job = archive = viewer = None
+    root = Path.cwd() / "megadock-colab"
+    if importlib.util.find_spec("gemmi") is None:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gemmi==0.7.5"], check=True)
+''', ["structures.py", "inputs.py"], '''
+    prepared = get_inputs(root, (receptor_source, receptor_pdb, receptor_upload_chains),
+                          (ligand_source, ligand_pdb, ligand_file_chains))
+    show_inputs(prepared[1])
+''')
+
+run = form("run-docking", '''
+    #@title 2 · Run docking ｜ ドッキングを実行する
+    #@markdown **Auto** uses a compatible NVIDIA GPU when available, otherwise CPU. Select GPU to require CUDA.
+    #@markdown
+    #@markdown **Original settings** · 3,600 rotations × 3 poses = 10,800 predictions. Use 1 pose per rotation for the fast GPU path. Use 24 rotations for a quick test.
+    #@markdown
+    #@markdown 従来の設定は3,600回転、各回転3候補です。動作確認には24回転、GPUで速度を重視する場合は各回転1候補を選びます。
+    device = "Auto" #@param ["Auto", "GPU", "CPU"]
+    rotations = "3600" #@param ["24", "360", "3600", "54000"]
+    poses_per_rotation = 3 #@param {type:"integer", min:1, max:100}
+    #@markdown `max_poses` limits the number of saved rows. Use `0` to keep all. 0で全候補を保存します。
+    max_poses = 0 #@param {type:"integer", min:0}
+    output_name = "dock.out" #@param {type:"string"}
+
+    job = archive = viewer = None
+    if globals().get("prepared") is None:
+        raise ValueError("Complete step 1 before running docking.")
+''', ["engine.py", "results.py", "display.py"], '''
+    job = docking_job(root, prepared, device, int(rotations), poses_per_rotation,
+                      max_poses, output_name.strip())
+    show_scores(job)
+''')
+
+inspect = form("inspect-poses", '''
+    #@title 3 · Explore poses and save ｜ 候補を比較して保存する
+    #@markdown Select a score to switch poses. **Overlay** compares the exported poses. Set `rank` to include a specific result outside the top list.
+    #@markdown
+    #@markdown 表示する上位件数と、個別に見たい順位を選べます。このセルだけ再実行すれば、ドッキングをやり直さずに表示や保存対象を変えられます。
+    top_poses = 5 #@param {type:"slider", min:1, max:20, step:1}
+    rank = 1 #@param {type:"integer", min:1}
+    #@markdown ZIP · Complex PDBs, prepared inputs, raw results, scores.csv, run.json, log and 3D viewer. To save the ZIP to your computer, check the box before running this cell.
+    #@markdown
+    #@markdown ダウンロードするには、下の欄にチェックを入れてこのセルを実行します。ランタイムの終了前に保存してください。
+    download_zip = False #@param {type:"boolean"}
+''', [], '''
+    archive = viewer = None
+    if globals().get("job") is None:
+        raise ValueError("Complete step 2 before opening the viewer.")
+    archive, viewer = export_poses(job, top_poses, rank)
+    show_export(archive, viewer)
+    if download_zip:
+        from google.colab import files
+        files.download(str(archive))
+''')
+
+notes = cell("notes", """
+    ### Reading the results ｜ 結果の見方
+
+    Higher docking scores rank first. The PPI score *E* measures how far the best score lies above the mean in units of the population standard deviation. It depends on the saved poses, including the rotation count, poses per rotation and output limit. It is undefined if all scores are identical.
+
+    ドッキングスコアは高い順に表示されます。PPIスコア *E* は、最高点が保存された候補の平均から標準偏差の何倍離れているかを表します。結合確率や結合自由エネルギーを示す値ではありません。異なる構造を比較するときは、計算条件と保存件数をそろえてください。
+
+    The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) and requires WebGL and an internet connection. If it does not appear, open a complex PDB from the ZIP. Chain IDs in the exported complexes are recorded in `run.json`.
+
+    **Cite** · [Ohue, BMC Research Notes (2023)](https://doi.org/10.1186/s13104-023-06505-w) · [Ohue et al., Bioinformatics (2014)](https://doi.org/10.1093/bioinformatics/btu532)
+
+    Masahito Ohue · Institute of Science Tokyo · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · Commercial use requires prior authorization.
+""")
+
+legacy = cell("unified-notebook", f"""
+    # MEGADOCK on Colab
+
+    [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)]({COLAB})
+
+    [Open the unified notebook]({COLAB}) and select **Upload** for one or both structures in step 1.
+    You can also use a PDB ID for the other partner.
+
+    [統合版を開く]({COLAB}) → 手順1で、ファイルを使う側の入力方法に `Upload` を選んでください。受容体とリガンドの両方をアップロードすることもできます。
+""")
+
+
+if __name__ == "__main__":
+    run["source"] = "".join(run["source"]).replace(
+        "    template = VIEWER_TEMPLATE", "    template = r'''" + source("viewer.html") + "'''"
+    ).splitlines(keepends=True)
+    write(NAME, [intro, inputs, run, inspect, notes])
+    write("MEGADOCK_on_Colab_myPDB.ipynb", [legacy], gpu=False)

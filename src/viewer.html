@@ -1,0 +1,102 @@
+<div id="VIEW_ID" class="md-view">
+  <style>
+    .md-view {font:14px/1.45 system-ui,sans-serif;background:#f5f8fa;color:#16364b;
+      border:1px solid #d9e4e8;border-radius:14px;overflow:hidden;max-width:1150px;margin:8px auto}
+    .md-view * {box-sizing:border-box}
+    .md-view .bar,.md-view .legend,.md-view .body {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .md-view .bar {background:#0b2438;color:#f6ffff;padding:12px 18px}
+    .md-view .title {font-weight:650;font-size:17px;margin-right:auto}
+    .md-view label {display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+    .md-view button,.md-view select {border:1px solid #ccdbe2;border-radius:7px;padding:6px 10px;
+      background:white;color:#143549;cursor:pointer;font:inherit}
+    .md-view input {accent-color:#129989}
+    .md-view .body {align-items:stretch;gap:0}
+    .md-view .stage {flex:3 1 360px;min-width:0;background:#fff}
+    .md-view .drawing {height:390px;position:relative;overflow:hidden;touch-action:none}
+    .md-view .legend {justify-content:center;font-size:13px;padding:8px}
+    .md-view .dots {font-size:16px}
+    .md-view .panel {flex:1 1 160px;max-height:440px;overflow:auto;padding:14px}
+    .md-view .ranking {width:100%;display:flex;align-items:center;justify-content:space-between;
+      font-variant-numeric:tabular-nums;margin-bottom:6px;min-height:40px}
+    .md-view .ranking:hover {border-color:#008680}
+    .md-view .ranking[aria-pressed=true] {color:#fff;background:#086f70;border-color:#086f70}
+    .md-view .labels {display:flex;justify-content:space-between;margin:0 7px 10px;
+      color:#396376;text-transform:uppercase;font-weight:650;font-size:11px;letter-spacing:1px}
+    .md-view .status {padding:10px 18px;color:#315465;border-top:1px solid #d9e4e8;font-size:13px}
+  </style>
+  <div class="bar">
+    <span class="title">Ranked poses</span>
+    <label><input type="checkbox" data-overlay>Overlay</label>
+    <select aria-label="Representation"><option>Cartoon</option><option>Sticks</option></select>
+    <button type="button" data-reset>Reset view</button>
+  </div>
+  <div class="body">
+    <div class="stage">
+      <div class="drawing" aria-label="Rotatable protein complex"></div>
+      <div class="legend">
+        <span><span class="dots" style="color:#0b8985">●</span> Receptor</span>
+        <span><span class="dots" style="color:#db701f">●</span> Ligand</span>
+        <span><span class="dots" style="color:#94aabe">●</span> Other poses</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="labels"><span>Rank</span><span>Score</span></div>
+      RANKS_HTML
+    </div>
+  </div>
+  <div class="status" role="status">Loading 3Dmol.js… If the viewer is unavailable, open the PDBs in the ZIP.</div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('VIEW_ID');
+  const status = root.querySelector('.status');
+  const overlay = root.querySelector('[data-overlay]');
+  const style = root.querySelector('select');
+  const buttons = Array.from(root.querySelectorAll('.ranking'));
+  const {receptor, poses, start} = DATA_JSON;
+  let index = poses.findIndex(p => p.rank === start);
+  function unavailable() {
+    status.textContent = 'The 3D view needs WebGL and access to jsDelivr. The ZIP also contains each complex as a PDB.';
+  }
+  function init() {
+    const view = window.$3Dmol.createViewer(root.querySelector('.drawing'), {backgroundColor: 'white'});
+    const rec = view.addModel(receptor, 'pdb');
+    const others = poses.map(p => view.addModel(p.pdb, 'pdb'));
+    function paint(model, color) {
+      const rep = style.value === 'Cartoon' ? {cartoon:{color}} : {stick:{color,radius:0.16}};
+      model.setStyle({}, rep);
+    }
+    function show(reset) {
+      paint(rec, '#0b8985');
+      others.forEach((model, i) => {
+        if (i === index || overlay.checked) {
+          model.show();
+          paint(model, i === index ? '#ea822b' : '#afc1d1');
+        } else {
+          model.hide();
+        }
+        buttons[i].setAttribute('aria-pressed', String(i === index));
+      });
+      if (reset) view.zoomTo();
+      view.render();
+      status.textContent = 'Rank ' + poses[index].rank + '  ·  Drag to rotate, scroll to zoom. Select a score to change the pose.';
+    }
+    buttons.forEach((button, i) => { button.onclick = () => { index = i; show(false); }; });
+    overlay.onchange = style.onchange = () => show(false);
+    root.querySelector('[data-reset]').onclick = () => { view.setView(initial); show(true); };
+    const initial = view.getView();
+    show(true);
+  }
+  function startViewer() { try { init(); } catch (e) { unavailable(); console.warn(e); } }
+  if (window.$3Dmol) startViewer();
+  else {
+    const lib = document.createElement('script');
+    lib.src = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
+    lib.integrity = 'sha384-im1q6KeE/I9CzisqKyDaaKEOraUbZkj2RCRtmq8lpMuZJTjPhLB1xXd8ZzMhxX3R';
+    lib.crossOrigin = 'anonymous';
+    lib.onload = startViewer;
+    lib.onerror = unavailable;
+    document.head.appendChild(lib);
+  }
+})();
+</script>

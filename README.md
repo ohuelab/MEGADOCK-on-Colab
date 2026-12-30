@@ -1,25 +1,70 @@
-# MEGADOCK-on-Colab
-This repository provides a jupyter notebook file to run MEGADOCK on the Google Colaboratory environment.  
-Try to use!  
-* PDB ID version [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](http://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb)  
-(Code: [MEGADOCK_on_Colab.ipynb](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb))
-* PDB file upload version [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](http://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab_myPDB.ipynb)  
-(Code: [MEGADOCK_on_Colab_myPDB.ipynb](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab_myPDB.ipynb))
+![MEGADOCK on Colab 4.2.0](assets/header.svg)
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb)
+[Notebook source](MEGADOCK_on_Colab.ipynb) · [日本語](#日本語) · [MEGADOCK 4.2.0](https://github.com/akiyamalab/MEGADOCK/releases/tag/4.2.0) · [Docker Hub](https://hub.docker.com/r/tonets/megadock)
 
-<kbd><img src="https://github.com/ohuelab/MEGADOCK-on-Colab/blob/main/s1.png" width="800"></kbd>
+Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or mmCIF file **independently for each partner**. Explore the ranked complexes in 3D and download a ZIP with the structures, scores and run settings.
 
-<kbd><img src="https://github.com/ohuelab/MEGADOCK-on-Colab/blob/main/s2.png" width="800"></kbd>
+## Try it
 
-MEGADOCK is an protein-protein docking/interaction prediction software using FFT-grid-based docking.  
+1. [Open the notebook](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb). For faster runs, choose a GPU under *Runtime → Change runtime type*. CPU runtimes also work.
+2. Choose the inputs in step 1. For the bundled settings, leave `1CGI:E` and `1CGI:I` unchanged. Set `rotations` to `24` for a quick test or leave it at `3600` for the original sampling.
+3. Select *Runtime → Run all*. If prompted, choose one file for the receptor, then one for the ligand. The first run compiles MEGADOCK. Later runs reuse the build in the same runtime.
+4. Click a score to switch poses or select **Overlay** to compare them. Check `download_zip` and rerun step 3 to save your results before the runtime closes.
 
-## Developer
-* Masahito Ohue, Ph.D. (Assistant Professor, Tokyo Institute of Technology)
+## Input examples
 
-## Reference
-* Ohue M. MEGADOCK-on-Colab: an easy-to-use protein-protein docking tool on Google Colaboratory. _BMC Research Notes_, 16:229, 2023. https://doi.org/10.1186/s13104-023-06505-w
-* MEGADOCK software: https://github.com/akiyamalab/MEGADOCK
+| Source | PDB field | File chains | Result |
+| --- | --- | --- | --- |
+| PDB ID | `1CGI:E` | Ignored | Chain E from RCSB |
+| PDB ID | `1CGI:E,I` | Ignored | Both chains as one partner |
+| Upload | Ignored | Blank | All protein chains from one PDB or mmCIF file |
+| Upload | Ignored | `A,B` | Two chains from the uploaded structure |
+| Reuse receptor file | Ignored | `I` | Chain I of the original receptor input, without a second upload |
 
-## License
-[![License: CC BY-NC 4.0](https://licensebuttons.net/l/by-nc/4.0/80x15.png)](https://creativecommons.org/licenses/by-nc/4.0/)  
-MEGADOCK and MEGADOCK-on-Colab are licensed by CC BY-NC 4.0. These software and derivatives are NOT allowed for any commercial use without formal prior authorization. Please contact us about commercial use. If you are considering commercial use, please contact us as there are differently charged use options licensed by [Ahead Biocomputing, Co. Ltd.](https://ahead-biocomputing.co.jp/en/), a private company as a Tokyo Tech Venture.
+For example, to dock a downloaded receptor against a local ligand, keep the receptor on **PDB ID** and switch only the ligand to **Upload**. To split a single file, upload it for the receptor, select its chain and use **Reuse receptor file** for the ligand with a different chain.
+
+The notebook downloads the deposited asymmetric unit from RCSB. Use an uploaded assembly if you need a specific biological assembly. Chain names are case-sensitive author IDs. An empty chain selection includes every protein chain. The first model supplies standard amino-acid `ATOM` records. Hydrogen, water, heteroatoms and nonstandard residues are excluded. One alternate conformer per residue is retained. Check the reported chain and atom counts before interpreting a run.
+
+Uploads go to your Colab runtime. Only use structures you may process there. Coordinates appear in the notebook outputs and ZIP. Clear outputs before sharing a notebook with private structures.
+
+## Settings and results
+
+| Setting | Default | Use |
+| --- | --- | --- |
+| `device` | Auto | Try a supported NVIDIA GPU and CUDA compiler, with CPU fallback. Select GPU to require it. |
+| `rotations` | 3600 | Use 24 or 360 for tests, 3600 for standard sampling or 54000 for finer sampling. |
+| `poses_per_rotation` | 3 | Retain up to three translations at each orientation. Use 1 for the fast single-GPU path. |
+| `max_poses` | 0 | Save all predictions, or specify a smaller positive count. |
+| `top_poses` / `rank` | 5 / 1 | Export the top poses plus a specific rank. Rerun only step 3 to change these. |
+
+The default settings retain 10,800 predictions. The PPI score *E* is the z-score of the highest docking score relative to the saved rows, using the population standard deviation. It is undefined for identical scores. Use the same sampling and output settings when comparing runs. *E* is neither a binding probability nor a free energy.
+
+Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings. The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer needs WebGL and an internet connection to load its script. The PDB files can also be opened offline in a molecular viewer.
+
+## 日本語
+
+[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
+
+受容体とリガンドの入力方法を、それぞれの欄で選べます。初期設定のまま「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖を使って計算できます。初回はビルドに数分かかります。
+
+1. PDB IDで指定する場合は、`1CGI:E` のように入力します。複数の鎖をまとめて使う場合は、`1CGI:E,I` のように指定します。
+2. 手元のファイルを使う場合は、その側の入力方法を `Upload` に変更します。ファイルの鎖名欄を空欄にすると、すべてのタンパク質鎖が選ばれます。1つのファイルから異なる鎖を取り出す場合は、リガンド側で `Reuse receptor file` を選びます。
+3. 上位候補は、スコアをクリックすると切り替わります。重ねて比較するときは `Overlay` を選びます。`download_zip` にチェックを入れ、最後のセルだけを再実行すると、結果をまとめて保存できます。
+
+計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
+
+## Development
+
+The [notebook](MEGADOCK_on_Colab.ipynb) embeds its helpers and checks out the pinned 4.2.0 source revision. It uses the native CPU or CUDA FFT implementation. No FFTW, cuFFT or CUDA Samples installation is needed. The former [myPDB notebook](MEGADOCK_on_Colab_myPDB.ipynb) keeps old bookmarks working by linking to the unified notebook.
+
+Edit `src/` and `build_notebook.py`, then run `python3 build_notebook.py`. With Gemmi and IPython installed, run `python3 tests/smoke.py /path/to/MEGADOCK` against a 4.2.0 checkout built with `make cpu`. This test replaces the file picker and network calls with local data and runs MEGADOCK and decoygen.
+
+## Credits and license
+
+Developed by Masahito Ohue, Institute of Science Tokyo. The header illustration uses the backbone coordinates of [PDB 1CGI](https://www.rcsb.org/structure/1CGI).
+
+- Ohue M. [MEGADOCK-on-Colab: an easy-to-use protein-protein docking tool on Google Colaboratory](https://doi.org/10.1186/s13104-023-06505-w). *BMC Research Notes* 16, 229 (2023).
+- Ohue M et al. [MEGADOCK 4.0: an ultra-high-performance protein-protein docking software for heterogeneous supercomputers](https://doi.org/10.1093/bioinformatics/btu532). *Bioinformatics* 30, 3281-3283 (2014).
+
+MEGADOCK and MEGADOCK-on-Colab are licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Commercial use of either software or its derivatives requires prior authorization. Contact [Ahead Biocomputing, Co. Ltd.](https://ahead-biocomputing.co.jp/en/) for commercial licensing.
