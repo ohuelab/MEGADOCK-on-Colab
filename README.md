@@ -11,6 +11,8 @@ Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or 
 2. For your own structures, type into the `receptor` and `ligand` fields or select `Upload` in either field. Run all cells again.
 3. Click a score to view a pose or choose `Overlay` to compare poses. Check `download_zip` and rerun only step 3 to save your results.
 
+![Colab input form with 1CGI chains E and I and the default 10,800 predictions](assets/colab-inputs.jpg)
+
 ## Input examples
 
 | Receptor | Ligand | What to expect |
@@ -60,7 +62,7 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 ## 日本語
 
-[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
+[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
 
 「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖で試せます。初回のビルドには数分かかります。GPUが使える場合は自動で選択されます。
 
