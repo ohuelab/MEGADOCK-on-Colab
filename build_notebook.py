@@ -53,17 +53,20 @@ intro = cell("welcome", f"""
 
 inputs = form("choose-inputs", '''
     #@title 1 · Choose structures ｜ 構造を選ぶ
-    #@markdown **PDB ID** · Enter `1CGI:E`, `1CGI:E,I` or just `1CGI` for all protein chains. IDs use author chain names.
+    #@markdown **PDB ID** · Enter `1CGI:E` for one chain, `1CGI:E,I` for two, or `1CGI` for all protein chains. Chain IDs are case-sensitive.
     #@markdown
-    #@markdown **Upload** · Select a PDB or mmCIF file when prompted. Leave upload chains blank for all, or use `A,B`. The PDB ID field is ignored.
+    #@markdown **Upload** · Choose a PDB or mmCIF file when prompted. Enter chain IDs such as `A,B` in the file chains field or leave it blank for all.
     #@markdown
-    #@markdown ファイルを使う側だけ `Upload` に変更します。鎖名は大文字と小文字を区別します。同じ構造の別の鎖を使うには `Reuse receptor file` を選び、下の鎖名欄に指定します。
-    #@markdown ---
+    #@markdown 手元のファイルを使う側だけ `Upload` を選びます。PDB ID欄の値は無視されます。鎖名は大文字と小文字を区別し、空欄では全鎖を使います。
+    #@markdown
     #@markdown **Receptor** · 受容体
     receptor_source = "PDB ID" #@param ["PDB ID", "Upload"]
     receptor_pdb = "1CGI:E" #@param {type:"string"}
-    receptor_upload_chains = "" #@param {type:"string"}
+    receptor_file_chains = "" #@param {type:"string"}
     #@markdown **Ligand** · リガンド
+    #@markdown
+    #@markdown To split one structure, choose `Reuse receptor file` and specify the ligand chains below.
+    #@markdown 受容体と同じファイルを使う場合は `Reuse receptor file` を選び、`ligand_file_chains` に鎖名を指定します。
     ligand_source = "PDB ID" #@param ["PDB ID", "Upload", "Reuse receptor file"]
     ligand_pdb = "1CGI:I" #@param {type:"string"}
     ligand_file_chains = "" #@param {type:"string"}
@@ -79,7 +82,7 @@ inputs = form("choose-inputs", '''
     if importlib.util.find_spec("gemmi") is None:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gemmi==0.7.5"], check=True)
 ''', ["structures.py", "inputs.py"], '''
-    prepared = get_inputs(root, (receptor_source, receptor_pdb, receptor_upload_chains),
+    prepared = get_inputs(root, (receptor_source, receptor_pdb, receptor_file_chains),
                           (ligand_source, ligand_pdb, ligand_file_chains))
     show_inputs(prepared[1])
 ''')
