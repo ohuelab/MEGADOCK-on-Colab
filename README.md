@@ -41,13 +41,25 @@ Uploads go to your Colab runtime. Only use structures you may process there. Coo
 | `max_poses` | 0 | Save all predictions, or specify a smaller positive count. |
 | `top_poses` / `rank` | 5 / 1 | Export the top poses plus a specific rank. Rerun only step 3 to change these. |
 
-The default settings retain 10,800 predictions. The PPI score *E* is the z-score of the highest docking score relative to the saved rows, using the population standard deviation. It is undefined for identical scores. Use the same sampling and output settings when comparing runs. *E* is neither a binding probability nor a free energy.
-
-For multiple poses per rotation, use the same device type for comparisons. MEGADOCK 4.2.0 [ranks all translations on CPU](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L558-L575). The [GPU implementation](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L1060-L1107) retains one maximum per block of 512 grid points before ranking. This can change lower ranks and *E* even when the best pose agrees.
-
 Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings.
 
 The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with WebGL and an internet connection. Offline or without WebGL, the viewer switches to a Cα trace with the same rotation, zoom, pose selection and overlay controls.
+
+### Predicting protein interactions with the PPI score
+
+Use docking scores to rank poses for one protein pair. Use the PPI score *E* to compare different pairs under the same conditions. Higher *E* suggests a greater likelihood of interaction. A low score does not rule out an interaction.
+
+*E* is the z-score of the highest docking score relative to all saved scores, using the population standard deviation. It is undefined when all scores are identical and does not measure binding free energy. For the historical thresholds below, keep the default 3,600 rotations, three poses per rotation and all 10,800 scores.
+
+| Predict an interaction if | Approximate precision (positive predictive value) |
+| :--- | ---: |
+| *E* > 8 | 10% |
+| *E* > 10 | 50% |
+| *E* > 12 | 80% |
+
+For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were true interactions. Precision depends on the dataset. These figures from the [original notebook](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/2ee20cf7548d6f98254bcdbcf277f66f51e7a650/MEGADOCK_on_Colab.ipynb) do not give the probability for an individual pair. See [Ohue, Hayashi and Akiyama, Jikken Igaku (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/).
+
+For multiple poses per rotation, use the same device type for comparisons. MEGADOCK 4.2.0 [ranks all translations on CPU](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L558-L575). The [GPU implementation](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L1060-L1107) retains one maximum per block of 512 grid points before ranking. This can change lower ranks and *E* even when the best pose agrees.
 
 ## 日本語
 
@@ -60,9 +72,25 @@ The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with
 3. Colab左側の「ファイル」から作業ディレクトリ（通常は `/content`）にアップロードした場合は、`Runtime file` を選び、`model.pdb` のようにファイル名のみを入力します。同じランタイム内では、再度アップロードせずに使えます。
 4. 上位候補は、スコアをクリックすると切り替わります。重ねて比較するときは `Overlay` を選びます。WebGLが使えない場合やオフラインの場合も、Cα原子を結んだ構造を回転・比較できます。`download_zip` にチェックを入れ、最後のセルだけを再実行すると、結果をまとめて保存できます。
 
+計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
+
+### PPIスコア E による相互作用予測
+
+同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使います。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測されます。*E* が小さくても、相互作用がないとは断定できません。
+
+*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表します。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安です。
+
+| 相互作用ありと予測する条件 | 適合率（陽性的中率）の目安 |
+| :--- | ---: |
+| *E* > 8 | 約10% |
+| *E* > 10 | 約50% |
+| *E* > 12 | 約80% |
+
+例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアでした。適合率はデータセットによって変わります。個々のペアの結合確率を表すものではありません。
+
 1回転あたり2候補以上を残す場合、CPU版はすべての格子点を、GPU版は512格子点ごとの最高点を順位付けの対象にします。順位やPPIスコアを比較する際は、計算条件に加えてデバイスの種類もそろえてください。
 
-計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
+出典　[旧版ノートブック](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/2ee20cf7548d6f98254bcdbcf277f66f51e7a650/MEGADOCK_on_Colab.ipynb) · [大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
 
 ## Development
 
