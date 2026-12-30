@@ -57,9 +57,7 @@ Use docking scores to rank poses for one protein pair. Use the PPI score *E* to 
 | *E* > 10 | 50% |
 | *E* > 12 | 80% |
 
-For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were true interactions. Precision depends on the dataset. These figures from the [original notebook](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/2ee20cf7548d6f98254bcdbcf277f66f51e7a650/MEGADOCK_on_Colab.ipynb) do not give the probability for an individual pair. See [Ohue, Hayashi and Akiyama, Jikken Igaku (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/).
-
-For multiple poses per rotation, use the same device type for comparisons. MEGADOCK 4.2.0 [ranks all translations on CPU](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L558-L575). The [GPU implementation](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L1060-L1107) retains one maximum per block of 512 grid points before ranking. This can change lower ranks and *E* even when the best pose agrees.
+For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were true interactions. Precision depends on the dataset. These figures do not give the probability for an individual pair. See [Ohue, Hayashi and Akiyama, Jikken Igaku (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/).
 
 ## 日本語
 
@@ -88,9 +86,7 @@ For multiple poses per rotation, use the same device type for comparisons. MEGAD
 
 例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアでした。適合率はデータセットによって変わります。個々のペアの結合確率を表すものではありません。
 
-1回転あたり2候補以上を残す場合、CPU版はすべての格子点を、GPU版は512格子点ごとの最高点を順位付けの対象にします。順位やPPIスコアを比較する際は、計算条件に加えてデバイスの種類もそろえてください。
-
-出典　[旧版ノートブック](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/2ee20cf7548d6f98254bcdbcf277f66f51e7a650/MEGADOCK_on_Colab.ipynb) · [大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
+出典　[大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
 
 ## Development
 

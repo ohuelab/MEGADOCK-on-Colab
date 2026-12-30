@@ -151,13 +151,13 @@ notes = cell("notes", """
 
     例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアであった。適合率はデータセットによって変わる。*E* は個々のペアの結合確率や結合自由エネルギーを示す値ではない。
 
-    [Original notebook](https://github.com/ohuelab/MEGADOCK-on-Colab/blob/2ee20cf7548d6f98254bcdbcf277f66f51e7a650/MEGADOCK_on_Colab.ipynb) · [大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
+    [大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
 
-    #### Calculation and comparison ｜ 計算と比較の条件
+    #### Calculation ｜ E の計算方法
 
-    *E* measures how many population standard deviations the best score lies above the mean of all saved scores. It is undefined when all scores are identical. The table assumes 3,600 rotations × 3 poses with all 10,800 scores. Keep the device type fixed because the CPU and GPU select multiple poses differently.
+    *E* measures how many population standard deviations the best score lies above the mean of all saved scores. It is undefined when all scores are identical. The table assumes 3,600 rotations × 3 poses with all 10,800 scores.
 
-    *E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表す。全スコアが同じ場合は算出できない。表の目安は初期設定（3,600回転 × 各3候補、全10,800件を保存）に対応する。1回転あたり2候補以上を残すときはCPU版とGPU版で候補の選び方が異なるため、比較時にはデバイスの種類もそろえる。
+    *E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表す。全スコアが同じ場合は算出できない。表の目安は初期設定（3,600回転 × 各3候補、全10,800件を保存）に対応する。
 
     The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) with WebGL. Offline or without WebGL, it switches to a rotatable Cα trace. The ZIP includes the complex PDBs and their chain IDs in `run.json`.
 
