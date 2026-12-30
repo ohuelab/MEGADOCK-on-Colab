@@ -44,7 +44,7 @@
       RANKS_HTML
     </div>
   </div>
-  <div class="status" role="status">Loading 3Dmol.js… If the viewer is unavailable, open the PDBs in the ZIP.</div>
+  <div class="status" role="status">Loading 3D view…</div>
 </div>
 <script>
 (() => {
@@ -55,11 +55,134 @@
   const buttons = Array.from(root.querySelectorAll('.ranking'));
   const {receptor, poses, start} = DATA_JSON;
   let index = poses.findIndex(p => p.rank === start);
-  function unavailable() {
-    status.textContent = 'The 3D view needs WebGL and access to jsDelivr. The ZIP also contains each complex as a PDB.';
+  const drawing = root.querySelector('.drawing');
+  let fallback = false;
+  function bind(show, reset) {
+    function refresh(fit) {
+      buttons.forEach((b,i) => b.setAttribute('aria-pressed', String(index === i)));
+      show(fit);
+      status.textContent = 'Rank ' + poses[index].rank + (fallback ? '  ·  Local backbone view' : '') +
+        '  ·  Drag to rotate, scroll to zoom. Select a score to change the pose.';
+    }
+    buttons.forEach((b,i) => { b.onclick = () => { index = i; refresh(false); }; });
+    overlay.onchange = style.onchange = () => refresh(false);
+    root.querySelector('[data-reset]').onclick = () => { reset(); refresh(true); };
+    refresh(true);
+  }
+
+  // Offline and non-WebGL clients use the same coordinates and pose selectors.
+  function localView() {
+    if (fallback) return;
+    fallback = true;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'width:100%;height:100%;cursor:grab;display:block;touch-action:none';
+    drawing.replaceChildren(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      status.textContent = 'Open the complex PDB files in the ZIP to inspect these poses.';
+      return;
+    }
+    style.innerHTML = '<option>Cα trace</option><option>Cα beads</option>';
+    function trace(pdb) {
+      const points = [];
+      let prev;
+      for (const line of pdb.split('\n')) {
+        if (line.startsWith('TER')) prev = null;
+        if (!line.startsWith('ATOM  ') || line.slice(12,16).trim() !== 'CA') continue;
+        const [x,y,z] = [30,38,46].map(n => Number(line.slice(n,n+8)));
+        if (![x,y,z].every(Number.isFinite)) continue;
+        const chain = line[21];
+        const link = prev && prev.chain === chain && Math.hypot(x-prev.x,y-prev.y,z-prev.z) < 4.7;
+        points.push(prev = {x,y,z,chain,link});
+      }
+      return points;
+    }
+    const models = [trace(receptor), ...poses.map(p => trace(p.pdb))];
+    if (!models[0].length || !models[index+1].length) {
+      status.textContent = 'No Cα trace available. Open the PDB files in the ZIP.';
+      return;
+    }
+    const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
+    models.forEach(m => m.forEach(p => [p.x,p.y,p.z].forEach((v,i) => {
+      lo[i] = Math.min(lo[i],v); hi[i] = Math.max(hi[i],v);
+    })));
+    const [cx,cy,cz] = lo.map((v,i) => (hi[i]+v)/2);
+    let radius = 1, yaw = 0, pitch = 0, zoom = 1, drag, queued;
+    models.forEach(m => m.forEach(p => {
+      p.x -= cx; p.y -= cy; p.z -= cz;
+      radius = Math.max(radius, Math.hypot(p.x,p.y,p.z));
+    }));
+    function draw() {
+      queued = false;
+      const w = drawing.clientWidth, h = drawing.clientHeight;
+      if (!w || !h) return;
+      const dpi = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(w*dpi) || canvas.height !== Math.round(h*dpi)) {
+        canvas.width = Math.round(w*dpi); canvas.height = Math.round(h*dpi);
+      }
+      ctx.setTransform(dpi,0,0,dpi,w/2,h/2);
+      ctx.clearRect(-w/2,-h/2,w,h);
+      ctx.lineCap = 'round';
+      const scale = 0.46 * Math.min(w,h) / radius * zoom;
+      const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pitch), d = Math.sin(pitch);
+      const parts = [], beads = style.selectedIndex === 1;
+      models.forEach((points,i) => {
+        const other = i !== 0 && i !== index+1;
+        if (other && !overlay.checked) return;
+        const hue = i === 0 ? 178 : other ? 208 : 26;
+        let prev;
+        for (const p of points) {
+          const depth = a*p.z-b*p.x;
+          const q = {x:scale*(a*p.x+b*p.z), y:scale*(d*depth-c*p.y), z:(d*p.y+c*depth)/radius};
+          // Connect only within contiguous peptide segments.
+          const from = p.link ? prev : q;
+          const z = (q.z+from.z)/2;
+          parts.push({from,q,z,hue,other});
+          prev = q;
+        }
+      });
+      const thickness = Math.min(9,Math.max(2,scale*1.15));
+      parts.sort((a,b) => a.z-b.z);
+      for (const {from,q,z,hue,other} of parts) {
+        const lightness = other ? 71 + 8*z : (hue === 178 ? 34 : 51) + 14*z;
+        const width = thickness * (1+0.23*z) * (other ? 0.52 : 1);
+        ctx.beginPath();
+        ctx.moveTo(from.x,from.y); ctx.lineTo(q.x,q.y);
+        ctx.strokeStyle = 'rgba(255,255,255,.65)';
+        ctx.lineWidth = width+1.3; ctx.stroke();
+        ctx.strokeStyle = 'hsl('+hue+','+(other ? 30 : 84)+'%,'+lightness+'%)';
+        ctx.lineWidth = width; ctx.stroke();
+        if (beads || from === q) {
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath(); ctx.arc(q.x,q.y,width*(beads ? 1.02 : .52),0,2*Math.PI); ctx.fill();
+        }
+      }
+    }
+    function repaint() {
+      if (!queued) { queued = true; requestAnimationFrame(draw); }
+    }
+    canvas.onpointerdown = e => {
+      canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing';
+      drag = {x:e.clientX,y:e.clientY,yaw,pitch};
+    };
+    canvas.onpointermove = e => {
+      if (!drag) return;
+      yaw = drag.yaw + (e.clientX-drag.x)*0.012;
+      pitch = drag.pitch + (e.clientY-drag.y)*0.012;
+      repaint();
+    };
+    canvas.onlostpointercapture = () => { drag = null; canvas.style.cursor = 'grab'; };
+    canvas.onwheel = e => {
+      e.preventDefault();
+      zoom = Math.max(.25,Math.min(10,zoom*Math.exp(-.0015*e.deltaY)));
+      repaint();
+    };
+    if (window.ResizeObserver) new ResizeObserver(repaint).observe(drawing);
+    else window.addEventListener('resize', repaint);
+    bind(draw, () => { yaw = pitch = 0; zoom = 1; });
   }
   function init() {
-    const view = window.$3Dmol.createViewer(root.querySelector('.drawing'), {backgroundColor: 'white'});
+    const view = window.$3Dmol.createViewer(drawing, {backgroundColor: 'white'});
     const rec = view.addModel(receptor, 'pdb');
     const others = poses.map(p => view.addModel(p.pdb, 'pdb'));
     function paint(model, color) {
@@ -75,27 +198,36 @@
         } else {
           model.hide();
         }
-        buttons[i].setAttribute('aria-pressed', String(i === index));
       });
       if (reset) view.zoomTo();
       view.render();
-      status.textContent = 'Rank ' + poses[index].rank + '  ·  Drag to rotate, scroll to zoom. Select a score to change the pose.';
     }
-    buttons.forEach((button, i) => { button.onclick = () => { index = i; show(false); }; });
-    overlay.onchange = style.onchange = () => show(false);
-    root.querySelector('[data-reset]').onclick = () => { view.setView(initial); show(true); };
     const initial = view.getView();
-    show(true);
+    bind(show, () => view.setView(initial));
   }
-  function startViewer() { try { init(); } catch (e) { unavailable(); console.warn(e); } }
+  function startViewer() {
+    if (fallback) return;
+    try { init(); } catch (e) { console.warn(e); localView(); }
+  }
+  function webGLReady() {
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch { return false; }
+  }
   if (window.$3Dmol) startViewer();
+  else if (navigator.onLine === false || !window.WebGLRenderingContext || !webGLReady()) localView();
   else {
     const lib = document.createElement('script');
     lib.src = 'https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js';
     lib.integrity = 'sha384-im1q6KeE/I9CzisqKyDaaKEOraUbZkj2RCRtmq8lpMuZJTjPhLB1xXd8ZzMhxX3R';
     lib.crossOrigin = 'anonymous';
-    lib.onload = startViewer;
-    lib.onerror = unavailable;
+    const timer = setTimeout(localView, 5000);
+    lib.onload = () => { clearTimeout(timer); startViewer(); };
+    lib.onerror = () => { clearTimeout(timer); localView(); };
     document.head.appendChild(lib);
   }
 })();

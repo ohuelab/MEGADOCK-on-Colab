@@ -13,7 +13,20 @@ def upload_one(role):
     with tempfile.TemporaryDirectory() as folder:
         destination = Path(folder) / "structure"
         files.upload_file(str(destination))
+        if not destination.is_file():
+            raise ValueError(f"No {role} file selected. Run step 1 again.")
         return destination.read_bytes()
+
+
+def runtime_structure(entry):
+    """Read a structure already placed in the notebook's working directory."""
+    name = entry.strip()
+    path = Path(name)
+    if (path.name != name or path.is_symlink() or not path.is_file()
+            or path.suffix.lower() not in (".pdb", ".cif", ".mmcif")):
+        raise ValueError("In Colab's Files pane, upload a PDB or mmCIF to the working "
+                         "directory (normally /content). Enter just its filename, e.g. model.pdb.")
+    return path.read_bytes(), name
 
 
 def get_inputs(root, receptor, ligand):
@@ -32,6 +45,9 @@ def get_inputs(root, receptor, ligand):
             payload, label = seen[code], code
         elif mode == "Upload":
             payload, label, chains = upload_one(role), "Upload", upload_chains
+        elif mode == "Runtime file":
+            payload, label = runtime_structure(entry)
+            chains = upload_chains
         elif role == "ligand" and mode == "Reuse receptor file":
             payload, label, chains = first_payload, first_label, upload_chains
         else:

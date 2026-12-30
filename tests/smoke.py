@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -43,6 +44,23 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
     get_inputs = ns["get_inputs"]
     folder, info = get_inputs(root, by_id, upload)
     assert info["ligand"]["atoms"] > 0
+    old_cwd = Path.cwd()
+    try:
+        os.chdir(root)
+        Path("ligand.pdb").write_bytes(lig)
+        runtime = ("Runtime file", "ligand.pdb", "")
+        _, uploaded = get_inputs(root, by_id, runtime)
+        assert uploaded["ligand"]["prepared_sha256"] == info["ligand"]["prepared_sha256"]
+        Path("alias.pdb").symlink_to("ligand.pdb")
+        for bad in ("../ligand.pdb", str(root / "ligand.pdb"), "alias.pdb", "missing.pdb"):
+            try:
+                ns["runtime_structure"](bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"Invalid filename accepted: {bad}")
+    finally:
+        os.chdir(old_cwd)
     assert get_inputs(root, upload, ("PDB ID", "1ABC", ""))[1]["receptor"]["mode"] == "Upload"
     assert get_inputs(root, by_id, ("Reuse receptor file", "", ""))[1]["ligand"]["warnings"]
     try:

@@ -57,18 +57,20 @@ inputs = form("choose-inputs", '''
     #@markdown
     #@markdown **Upload** · Choose a PDB or mmCIF file when prompted. Enter chain IDs such as `A,B` in the file chains field or leave it blank for all.
     #@markdown
-    #@markdown 手元のファイルを使う側だけ `Upload` を選びます。PDB ID欄の値は無視されます。鎖名は大文字と小文字を区別し、空欄では全鎖を使います。
+    #@markdown **Runtime file** · Already uploaded via Colab’s Files pane? Enter the filename, e.g. `model.pdb`, in the ID or file field.
+    #@markdown
+    #@markdown 手元のファイルを使う側だけ `Upload` を選びます。Colabの「ファイル」に追加済みなら `Runtime file` を選び、ファイル名を入力します。鎖名は空欄で全鎖を使います。
     #@markdown
     #@markdown **Receptor** · 受容体
-    receptor_source = "PDB ID" #@param ["PDB ID", "Upload"]
-    receptor_pdb = "1CGI:E" #@param {type:"string"}
+    receptor_source = "PDB ID" #@param ["PDB ID", "Upload", "Runtime file"]
+    receptor_id_or_file = "1CGI:E" #@param {type:"string"}
     receptor_file_chains = "" #@param {type:"string"}
     #@markdown **Ligand** · リガンド
     #@markdown
     #@markdown To split one structure, choose `Reuse receptor file` and specify the ligand chains below.
     #@markdown 受容体と同じファイルを使う場合は `Reuse receptor file` を選び、`ligand_file_chains` に鎖名を指定します。
-    ligand_source = "PDB ID" #@param ["PDB ID", "Upload", "Reuse receptor file"]
-    ligand_pdb = "1CGI:I" #@param {type:"string"}
+    ligand_source = "PDB ID" #@param ["PDB ID", "Upload", "Runtime file", "Reuse receptor file"]
+    ligand_id_or_file = "1CGI:I" #@param {type:"string"}
     ligand_file_chains = "" #@param {type:"string"}
     #@markdown Only the first model and standard protein heavy atoms are used. Upload only data you may process in Colab. Clear outputs before sharing private structures.
 
@@ -82,8 +84,8 @@ inputs = form("choose-inputs", '''
     if importlib.util.find_spec("gemmi") is None:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gemmi==0.7.5"], check=True)
 ''', ["structures.py", "inputs.py"], '''
-    prepared = get_inputs(root, (receptor_source, receptor_pdb, receptor_file_chains),
-                          (ligand_source, ligand_pdb, ligand_file_chains))
+    prepared = get_inputs(root, (receptor_source, receptor_id_or_file, receptor_file_chains),
+                          (ligand_source, ligand_id_or_file, ligand_file_chains))
     show_inputs(prepared[1])
 ''')
 
@@ -139,7 +141,11 @@ notes = cell("notes", """
 
     ドッキングスコアは高い順に表示されます。PPIスコア *E* は、最高点が保存された候補の平均から標準偏差の何倍離れているかを表します。結合確率や結合自由エネルギーを示す値ではありません。異なる構造を比較するときは、計算条件と保存件数をそろえてください。
 
-    The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) and requires WebGL and an internet connection. If it does not appear, open a complex PDB from the ZIP. Chain IDs in the exported complexes are recorded in `run.json`.
+    With multiple poses per rotation, the CPU ranks all translations and the GPU ranks block maxima. Keep the device type fixed when comparing runs.
+
+    1回転あたり2候補以上を残す場合、CPU版とGPU版では候補の選び方が異なります。順位やPPIスコアの比較には同じ種類のデバイスを使ってください。
+
+    The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) with WebGL. Offline or without WebGL, it switches to a rotatable Cα trace. The ZIP includes the complex PDBs and their chain IDs in `run.json`.
 
     **Cite** · [Ohue, BMC Research Notes (2023)](https://doi.org/10.1186/s13104-023-06505-w) · [Ohue et al., Bioinformatics (2014)](https://doi.org/10.1093/bioinformatics/btu532)
 

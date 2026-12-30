@@ -14,15 +14,18 @@ Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or 
 
 ## Input examples
 
-| Source | PDB field | File chains | Result |
+| Source | ID or file | File chains | Result |
 | --- | --- | --- | --- |
 | PDB ID | `1CGI:E` | Ignored | Chain E from RCSB |
 | PDB ID | `1CGI:E,I` | Ignored | Both chains as one partner |
 | Upload | Ignored | Blank | All protein chains from one PDB or mmCIF file |
 | Upload | Ignored | `A,B` | Two chains from the uploaded structure |
+| Runtime file | `model.cif` | `A` | Chain A of a file already in the Colab working directory |
 | Reuse receptor file | Ignored | `I` | Chain I of the original receptor input, without a second upload |
 
 For example, to dock a downloaded receptor against a local ligand, keep the receptor on **PDB ID** and switch only the ligand to **Upload**. To split a single file, upload it for the receptor, select its chain and use **Reuse receptor file** for the ligand with a different chain.
+
+For repeated runs, upload a file once using Colab's Files pane. Choose **Runtime file** and enter just the filename in the ID or file field. The file must be in the current working directory (usually `/content`). This also works if your browser cannot display the upload prompt.
 
 The notebook downloads the deposited asymmetric unit from RCSB. Use an uploaded assembly if you need a specific biological assembly. Chain names are case-sensitive author IDs. An empty chain selection includes every protein chain. The first model supplies standard amino-acid `ATOM` records. Hydrogen, water, heteroatoms and nonstandard residues are excluded. One alternate conformer per residue is retained. Check the reported chain and atom counts before interpreting a run.
 
@@ -40,7 +43,11 @@ Uploads go to your Colab runtime. Only use structures you may process there. Coo
 
 The default settings retain 10,800 predictions. The PPI score *E* is the z-score of the highest docking score relative to the saved rows, using the population standard deviation. It is undefined for identical scores. Use the same sampling and output settings when comparing runs. *E* is neither a binding probability nor a free energy.
 
-Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings. The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer needs WebGL and an internet connection to load its script. The PDB files can also be opened offline in a molecular viewer.
+For multiple poses per rotation, use the same device type for comparisons. MEGADOCK 4.2.0 [ranks all translations on CPU](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L558-L575). The [GPU implementation](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/src/fft_process.cu#L1060-L1107) retains one maximum per block of 512 grid points before ranking. This can change lower ranks and *E* even when the best pose agrees.
+
+Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings.
+
+The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with WebGL and an internet connection. Offline or without WebGL, the viewer switches to a Cα trace with the same rotation, zoom, pose selection and overlay controls.
 
 ## 日本語
 
@@ -50,7 +57,10 @@ Each docking run gets its own directory. The ZIP includes the prepared inputs, r
 
 1. PDB IDで指定する場合は、`1CGI:E` のように入力します。複数の鎖をまとめて使う場合は、`1CGI:E,I` のように指定します。
 2. 手元のファイルを使う場合は、その側の入力方法を `Upload` に変更します。ファイルの鎖名欄を空欄にすると、すべてのタンパク質鎖が選ばれます。1つのファイルから異なる鎖を取り出す場合は、リガンド側で `Reuse receptor file` を選びます。
-3. 上位候補は、スコアをクリックすると切り替わります。重ねて比較するときは `Overlay` を選びます。`download_zip` にチェックを入れ、最後のセルだけを再実行すると、結果をまとめて保存できます。
+3. Colab左側の「ファイル」から作業ディレクトリ（通常は `/content`）にアップロードした場合は、`Runtime file` を選び、`model.pdb` のようにファイル名のみを入力します。同じランタイム内では、再度アップロードせずに使えます。
+4. 上位候補は、スコアをクリックすると切り替わります。重ねて比較するときは `Overlay` を選びます。WebGLが使えない場合やオフラインの場合も、Cα原子を結んだ構造を回転・比較できます。`download_zip` にチェックを入れ、最後のセルだけを再実行すると、結果をまとめて保存できます。
+
+1回転あたり2候補以上を残す場合、CPU版はすべての格子点を、GPU版は512格子点ごとの最高点を順位付けの対象にします。順位やPPIスコアを比較する際は、計算条件に加えてデバイスの種類もそろえてください。
 
 計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
 
