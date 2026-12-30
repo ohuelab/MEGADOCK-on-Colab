@@ -1,7 +1,7 @@
 ![MEGADOCK on Colab 4.2.0](assets/header.svg)
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb)
-[Notebook source](MEGADOCK_on_Colab.ipynb) · [日本語](#日本語) · [MEGADOCK 4.2.0](https://github.com/akiyamalab/MEGADOCK/releases/tag/4.2.0) · [Docker Hub](https://hub.docker.com/r/tonets/megadock)
+[Notebook source](MEGADOCK_on_Colab.ipynb) · [日本語](#日本語) · [MEGADOCK source](https://github.com/akiyamalab/MEGADOCK/tree/dd120635bb20efe39d36b67db4c3fa015da0c382) · [Docker Hub](https://hub.docker.com/r/tonets/megadock)
 
 Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or mmCIF file **independently for each partner**. Explore the ranked complexes in 3D and download a ZIP with the structures, scores and run settings.
 
@@ -25,6 +25,8 @@ Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or 
 
 The notebook downloads the deposited asymmetric unit from RCSB. Use an uploaded assembly if you need a specific biological assembly. Chain names are case-sensitive author IDs. An empty chain selection includes every protein chain. The first model supplies standard amino-acid `ATOM` records. Hydrogen, water, heteroatoms and nonstandard residues are excluded. One alternate conformer per residue is retained. Check the reported chain and atom counts before interpreting a run.
 
+RCSB downloads and mmCIF uploads stay in mmCIF throughout docking. You can mix PDB and mmCIF inputs. The notebook omits anisotropic displacement data (including `ANISOU` and `SIGUIJ`) and keeps occupancy and isotropic B factors.
+
 Uploads go to your Colab runtime. Only use structures you may process there. Coordinates appear in the notebook outputs and ZIP. Clear outputs before sharing a notebook with private structures.
 
 ## Settings and results
@@ -38,9 +40,11 @@ Choose the number of predictions in step 2. Both options sample 3,600 rotations.
 
 Step 3 shows the top five poses. Change `top_poses` or enter a specific `rank` and rerun just that cell.
 
-Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complex PDB files and `viewer.html`. The manifest records settings, the source revision, file checksums and chain mappings.
+Each docking run gets its own directory. The ZIP includes the prepared inputs, raw `.out`, `scores.csv`, `docking.log`, `run.json`, ranked complexes and `viewer.html`. Each pose is saved in mmCIF. The ZIP also includes PDB copies when all selected poses fit the format. Multi-character author chain IDs are retained in mmCIF. If both partners use the same ID, the ligand chain receives a suffix such as `_2`. The manifest records settings, the source revision, checksums and separate chain mappings for mmCIF (`mmcif_chains`) and PDB (`complex_chains`).
 
-The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with WebGL and an internet connection. Offline or without WebGL, the viewer switches to a Cα trace with the same rotation, zoom, pose selection and overlay controls.
+If you see `cudaErrorInsufficientDriver` (code 35) in an older copy, open the current notebook above. It checks the CUDA runtime before building. If the check fails, step 2 explains why and continues on CPU. To retry on GPU, use a fresh GPU runtime and run all three steps again.
+
+The [3Dmol.js](https://3dmol.csb.pitt.edu/) viewer shows cartoons or sticks with WebGL and an internet connection. Offline, without WebGL or for structures outside PDB limits, the viewer switches to a Cα trace with the same rotation, zoom, pose selection and overlay controls.
 
 ### Predicting protein interactions with the PPI score
 
@@ -62,21 +66,27 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 ## 日本語
 
-[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
+[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/dd120635bb20efe39d36b67db4c3fa015da0c382/doc/README_ja.md)
 
-「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖で試せます。初回のビルドには数分かかります。GPUが使える場合は自動で選択されます。
+「ランタイム → すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖で試せる。初回のビルドには数分かかる。GPUが使える場合は自動で選択される。
 
-1. `receptor` と `ligand` にPDB IDを入力するか、手元のファイルを使う側で `Upload` を選びます。鎖を指定する場合は `1CGI:E` や `Upload:A,B` のように入力します。1つのファイルのA鎖とB鎖を使う場合は `Upload:A` と `Reuse:B` を指定します。Colabの「ファイル」に追加済みなら `model.cif:A` のようにファイル名で指定できます。
-2. `predictions` は、PPI予測には標準の `10800`、GPUでの高速ドッキングには `3600` を選びます。どちらも3,600回転で、それぞれ各回転の上位3件または1件を保存します。
-3. スコアを選ぶと候補構造が切り替わります。重ね合わせには `Overlay` を使います。結果を保存するには `download_zip` にチェックを入れ、最後のコードセルだけを再実行してください。
+1. `receptor` と `ligand` にPDB IDを入力するか、手元のファイルを使う側で `Upload` を選ぶ。鎖を指定する場合は `1CGI:E` や `Upload:A,B` のように入力する。1つのファイルのA鎖とB鎖を使う場合は `Upload:A` と `Reuse:B` を指定する。Colabの「ファイル」に追加済みなら `model.cif:A` のようにファイル名で指定できる。
+2. `predictions` は、PPI予測には標準の `10800`、GPUでの高速ドッキングには `3600` を選ぶ。どちらも3,600回転で、それぞれ各回転の上位3件または1件を保存する。
+3. スコアを選ぶと候補構造が切り替わる。重ね合わせには `Overlay` を使う。結果を保存するには `download_zip` にチェックを入れ、最後のコードセルだけを再実行する。
 
-計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去してください。
+RCSBから取得した構造とアップロードしたmmCIFは、鎖を選んだ後もmmCIFのまま計算する。PDBとmmCIFの組み合わせも指定できる。計算対象は最初のモデルに含まれる標準アミノ酸の重原子である。異方性変位の情報（`ANISOU`、`SIGUIJ` など）は除外し、占有率と等方性B因子は保持する。
+
+ZIPには複合体のmmCIFを収録し、PDBの書式に収まる場合はPDBも収録する。複数文字の鎖IDはmmCIFに保持し、受容体と重複するリガンドの鎖IDには `_2` などを付ける。各形式の鎖IDの対応は `run.json` で確認できる。
+
+旧版で `cudaErrorInsufficientDriver`（コード35）が出た場合は、最新版を開き直す。最新版はビルド前にCUDAの動作を確認し、GPUを使用できないときは理由を表示してCPUで計算を続行する。
+
+非公開の構造を扱う場合は、Colabでの処理が許可されていることを確認し、ノートブックを共有する前に出力を消去する。
 
 ### PPIスコア E による相互作用予測
 
-同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使います。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測されます。*E* が小さくても、相互作用がないとは断定できません。
+同じタンパク質ペアの候補構造を順位付けするときはドッキングスコアを、異なるペアを比較するときはPPIスコア *E* を使う。同じ条件で計算したペアでは、*E* が大きいほど相互作用する可能性が高いと予測される。*E* が小さくても、相互作用がないとは断定できない。
 
-*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表します。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安です。[PPIスコアの分布図](assets/ppi-score.png)もご覧ください。
+*E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表す。以下は、初期設定（3,600回転 × 各3候補、全10,800件を保存）で相互作用を予測する際の目安である。[PPIスコアの分布図](assets/ppi-score.png)も参照。
 
 | 相互作用ありと予測する条件 | 適合率（陽性的中率）の目安 |
 | :--- | ---: |
@@ -84,15 +94,15 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 | *E* > 10 | 約50% |
 | *E* > 12 | 約80% |
 
-例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアでした。適合率はデータセットによって変わります。個々のペアの結合確率を表すものではありません。
+例えば、従来の評価で *E* > 12 を満たしたペアのうち、約80%が実際に相互作用するペアであった。適合率はデータセットによって変わる。個々のペアの結合確率を表すものではない。
 
 出典　[大上雅史・林孝紀・秋山泰『実験医学』37(9), 1469–1474 (2019)](https://www.yodosha.co.jp/jikkenigaku/book/9784758125208/)
 
 ## Development
 
-The [notebook](MEGADOCK_on_Colab.ipynb) embeds its helpers and checks out the pinned 4.2.0 source revision. It uses the native CPU or CUDA FFT implementation. No FFTW, cuFFT or CUDA Samples installation is needed. The former [myPDB notebook](MEGADOCK_on_Colab_myPDB.ipynb) keeps old bookmarks working by linking to the unified notebook.
+The [notebook](MEGADOCK_on_Colab.ipynb) embeds its helpers and checks out [MEGADOCK `dd12063`](https://github.com/akiyamalab/MEGADOCK/commit/dd120635bb20efe39d36b67db4c3fa015da0c382), which adds native mmCIF support after the 4.2.0 release. It uses the native CPU or CUDA FFT implementation. No FFTW, cuFFT or CUDA Samples installation is needed. The former [myPDB notebook](MEGADOCK_on_Colab_myPDB.ipynb) keeps old bookmarks working by linking to the unified notebook.
 
-Edit `src/` and `build_notebook.py`, then run `python3 build_notebook.py`. With Gemmi and IPython installed, run `python3 tests/smoke.py /path/to/MEGADOCK` against a 4.2.0 checkout built with `make cpu`. This test replaces the file picker and network calls with local data and runs MEGADOCK and decoygen.
+Edit `src/` and `build_notebook.py`, then run `python3 build_notebook.py`. With Gemmi and IPython installed, run `python3 tests/smoke.py /path/to/MEGADOCK` against the pinned checkout built with `make cpu`. This test replaces the file picker and network calls with local data and runs MEGADOCK and decoygen. Run `python3 tests/cuda.py` with g++ to test device selection, including the driver mismatch, without a GPU.
 
 ## Credits and license
 

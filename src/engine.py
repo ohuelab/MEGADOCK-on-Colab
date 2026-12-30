@@ -1,16 +1,28 @@
-"""Build the pinned MEGADOCK release once per runtime, then run in a job directory."""
+"""Build the pinned MEGADOCK revision once per runtime, then run in a job directory."""
 
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
 
 MD_VERSION = "4.2.0"
-MD_REVISION = "fbef506f69004f0e848a9bc5402f05cd0c2f3863"
+MD_REVISION = "dd120635bb20efe39d36b67db4c3fa015da0c382"
 MD_REPOSITORY = "https://github.com/akiyamalab/MEGADOCK.git"
+
+# nvidia-smi can succeed even when the driver cannot initialize the toolkit's
+# runtime. Probe it in a fresh process, isolated from libraries loaded by Colab.
+_CUDA_PROBE = """
+import ctypes as ct
+import sys
+runtime = ct.CDLL(sys.argv[1])
+count = ct.c_int()
+status = runtime.cudaGetDeviceCount(ct.byref(count))
+print(status, count.value)
+"""
 
 
 def _md_check(command, cwd, *, env=None, log=None, timeout=60):
@@ -45,7 +57,21 @@ def _md_cuda(root):
     codes = _md_check([str(nvcc), "--list-gpu-code"], root).split()
     if not sm.isdigit() or f"sm_{sm}" not in codes:
         raise RuntimeError(f"The installed CUDA Toolkit cannot target {name} (SM {sm}).")
-    return name.strip(), sm, str(nvcc.parent.parent)
+    home = nvcc.parent.parent
+    result = _md_check([sys.executable, "-I", "-S", "-c", _CUDA_PROBE,
+                        str(home / "lib64/libcudart.so")], root, env=_md_env(home))
+    try:
+        status, count = map(int, result.splitlines()[-1].split())
+    except (IndexError, ValueError) as exc:
+        raise RuntimeError("Could not verify CUDA runtime availability.") from exc
+    if status == 35:
+        raise RuntimeError("The NVIDIA driver is incompatible with this CUDA runtime "
+                           "(cudaErrorInsufficientDriver, code 35). Try a fresh GPU runtime.")
+    if status:
+        raise RuntimeError(f"CUDA device detection failed (code {status}).")
+    if count < 1:
+        raise RuntimeError("No GPU visible to the CUDA runtime.")
+    return name.strip(), sm, str(home)
 
 
 def _md_env(cuda_home=None):
@@ -63,13 +89,14 @@ def setup_engine(root: Path, device: str = "Auto") -> dict:
         raise ValueError("Choose Auto, GPU or CPU.")
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    source = root / f"MEGADOCK-{MD_VERSION}"
+    source = root / f"MEGADOCK-{MD_REVISION[:12]}"
     if not source.exists():
-        print(f"Fetching MEGADOCK {MD_VERSION}…", flush=True)
+        print(f"Fetching MEGADOCK {MD_VERSION} ({MD_REVISION[:7]})…", flush=True)
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             checkout = Path(tmp) / "source"
-            _md_check(["git", "clone", "--depth", "1", "--branch", MD_VERSION,
+            _md_check(["git", "clone", "--no-checkout",
                        MD_REPOSITORY, str(checkout)], root, timeout=180)
+            _md_check(["git", "checkout", "--detach", MD_REVISION], checkout)
             checkout.rename(source)
     if (_md_check(["git", "rev-parse", "HEAD"], source) != MD_REVISION
             or _md_check(["git", "status", "--porcelain", "-uno"], source)):
@@ -100,16 +127,20 @@ def setup_engine(root: Path, device: str = "Auto") -> dict:
             if device == "GPU":
                 raise
             print(f"Auto selected CPU. {exc}", flush=True)
+            return dict(build("CPU"), fallback_reason=str(exc))
     return build("CPU")
 
 
-def run_docking(engine: dict, work: Path, count: int) -> dict:
+def run_docking(engine: dict, work: Path, count: int, filenames) -> dict:
     """Run one job, reporting the actual command and output file."""
     rotations = 3600
     per_rotation = count // rotations
     output_name = "dock.out"
     work = Path(work).resolve()
-    for filename in ("receptor.pdb", "ligand.pdb"):
+    if (len(filenames) != 2 or filenames[0] not in ("receptor.pdb", "receptor.cif")
+            or filenames[1] not in ("ligand.pdb", "ligand.cif")):
+        raise ValueError("Expected prepared receptor and ligand files in PDB or mmCIF format.")
+    for filename in filenames:
         if not (work / filename).is_file() or not (work / filename).stat().st_size:
             raise ValueError(f"Missing or empty {filename}. Prepare the inputs first.")
     output, log = work / output_name, work / "docking.log"
@@ -120,7 +151,7 @@ def run_docking(engine: dict, work: Path, count: int) -> dict:
     native_table = "1" if gpu and per_rotation == 1 else "0"
     env = _md_env(engine.get("cuda_home"))
     env.update(OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE", MD_NATIVE_TABLE=native_table)
-    command = [engine["binary"], "-R", "receptor.pdb", "-L", "ligand.pdb",
+    command = [engine["binary"], "-R", filenames[0], "-L", filenames[1],
                "-G", str(int(gpu)), "-T", str(threads), "-r", str(rotations),
                "-t", str(per_rotation), "-N", str(count), "-o", output_name]
     output.unlink(missing_ok=True)

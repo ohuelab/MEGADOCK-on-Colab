@@ -59,7 +59,7 @@ def _protein_chains(payload):
             proteins[chain.name] = residues
     if not proteins:
         raise ValueError("No standard protein ATOM records found in the first model.")
-    return proteins, len(structure)
+    return proteins, len(structure), structure.input_format
 
 
 def _heavy_atoms(residue):
@@ -76,27 +76,47 @@ def _heavy_atoms(residue):
     return list({a.name: a for a in atoms}.values())
 
 
-def _pdb_atom(serial, atom, res, chain):
-    if serial > 99999:
-        raise ValueError("PDB output exceeds 99,999 atoms. Select fewer chains.")
-    if not re.fullmatch(r"[A-Za-z0-9]{1,4}", atom.name):
-        raise ValueError(f"Invalid protein atom name {atom.name!r}.")
-    if not all(math.isfinite(v) and len(f"{v:8.3f}") == 8 for v in atom.pos):
-        raise ValueError("Coordinates are missing or outside the PDB range.")
-    if not all(math.isfinite(v) and len(f"{v:6.2f}") == 6
-               for v in (atom.occ, atom.b_iso)):
-        raise ValueError("Occupancy or B factor outside the PDB range.")
-    return (
-        f"ATOM  {serial:5d} {atom.padded_name():4} "
-        f"{res.name:3} {chain}{res.seqid.num:4d}{res.seqid.icode}   "
-        f"{atom.pos.x:8.3f}{atom.pos.y:8.3f}{atom.pos.z:8.3f}"
-        f"{atom.occ:6.2f}{atom.b_iso:6.2f}          {atom.element.name.upper():>2}"
-    )
+PDB_IDS = string.ascii_uppercase + string.ascii_lowercase + string.digits
+
+
+def _cif_text(structure):
+    """Write just the selected atom sites, with distinct labels for each chain."""
+    for index, chain in enumerate(structure[0], 1):
+        for seq, res in enumerate(chain, 1):
+            res.subchain = chain.name
+            res.entity_id = str(index)
+            res.label_seq = seq
+    fields = gemmi.MmcifOutputGroups(False, atoms=True, group_pdb=True, auth_all=True,
+                                    block_name=True)
+    return structure.make_mmcif_block(fields).as_string()
+
+
+def _pdb_text(model, names, first=1):
+    """Return None when fixed-width PDB fields would lose an identifier or overflow."""
+    rows = []
+    serial = first
+    for chain in model:
+        mapped = names[chain.name]
+        for res in chain:
+            seq, ins = res.seqid.num, res.seqid.icode
+            if seq is None or not -999 <= seq <= 9999 or ins not in PDB_IDS + " ":
+                return None
+            for atom in res:
+                xyz = "".join(f"{v:8.3f}" for v in atom.pos)
+                factors = f"{atom.occ:6.2f}{atom.b_iso:6.2f}"
+                if serial > 99999 or len(xyz) != 24 or len(factors) != 12:
+                    return None
+                rows.append(f"ATOM  {serial:5d} {atom.padded_name():4} "
+                            f"{res.name:3} {mapped}{seq:4d}{ins}   {xyz}{factors}"
+                            f"          {atom.element.name.upper():>2}\n")
+                serial += 1
+        rows.append("TER\n")
+    return "".join(rows)
 
 
 def prepare_structure(payload: bytes, chains: str, destination: Path) -> dict:
-    """Select author chain IDs, then write MEGADOCK-compatible PDB coordinates."""
-    available, models = _protein_chains(payload)
+    """Filter by author chain ID and retain the input format when possible."""
+    available, models, fmt = _protein_chains(payload)
     selected = (
         [c.strip() for c in chains.split(",")] if chains.strip() else list(available)
     )
@@ -109,34 +129,46 @@ def prepare_structure(payload: bytes, chains: str, destination: Path) -> dict:
                 f"Chain {name!r} not found. Protein chains (case-sensitive): {choices}."
             )
 
-    alphabet = string.ascii_uppercase + string.ascii_lowercase + string.digits
-    if len(selected) > len(alphabet):
-        raise ValueError("PDB output supports up to 62 chains. Select fewer chains.")
-    free = iter(c for c in alphabet if c not in selected)
-    mapping = {c: c if len(c) == 1 and c in alphabet else next(free) for c in selected}
     warnings = []
     if models > 1:
         warnings.append(f"Using the first of {models} models.")
-    if any(k != v for k, v in mapping.items()):
-        warnings.append("Some chain IDs were remapped for PDB output. See chain_map.")
 
-    records = []
-    residues = 0
+    structure = gemmi.Structure()
+    structure.name = "prepared"
+    model = structure.add_model(gemmi.Model(1))
+    # A blank author ID requires an explicit name when writing mmCIF.
+    mapping = {c: c for c in selected}
+    if "" in mapping:
+        alias = next((c for c in PDB_IDS if c not in selected), "blank")
+        while alias in mapping:
+            alias += "_"
+        mapping[""] = alias
     for name in selected:
-        before = len(records)
+        chain = model.add_chain(mapping[name])
         for res in available[name]:
             atoms = _heavy_atoms(res)
             if not atoms:
                 continue
-            residues += 1
-            seq, ins = res.seqid.num, res.seqid.icode
-            if seq is None or not -999 <= seq <= 9999 or ins not in alphabet + " ":
-                raise ValueError(f"Residue {res.seqid} does not fit the PDB format.")
+            clean = gemmi.Residue()
+            clean.name, clean.seqid, clean.het_flag = res.name, res.seqid, "A"
             for atom in atoms:
-                records.append(_pdb_atom(len(records) + 1, atom, res, mapping[name]))
-        if len(records) == before:
+                if not re.fullmatch(r"[A-Za-z0-9]{1,4}", atom.name):
+                    raise ValueError(f"Invalid protein atom name {atom.name!r}.")
+                if not all(math.isfinite(v) for v in (*atom.pos, atom.occ, atom.b_iso)):
+                    raise ValueError("Missing or invalid coordinates, occupancy or B factor.")
+                # Copy only the selected isotropic data. A rotated pose cannot reuse ANISOU.
+                site = atom.clone()
+                site.altloc = "\0"
+                site.aniso = gemmi.SMat33f(0, 0, 0, 0, 0, 0)
+                clean.add_atom(site)
+            chain.add_residue(clean)
+        if not len(chain):
             raise ValueError(f"Chain {name!r} has no protein heavy atoms.")
 
-    destination.write_text("\n".join(records) + "\nEND\n", encoding="ascii")
-    return dict(chains=selected, atoms=len(records), residues=residues,
-                chain_map=mapping, warnings=warnings)
+    pdb = None
+    if fmt == gemmi.CoorFormat.Pdb and all(len(c) == 1 and c in PDB_IDS for c in mapping.values()):
+        pdb = _pdb_text(model, {c.name: c.name for c in model})
+    path = destination.with_suffix(".pdb" if pdb else ".cif")
+    path.write_text(pdb + "END\n" if pdb else _cif_text(structure), encoding="utf-8")
+    return dict(filename=path.name, chains=selected, atoms=model.count_atom_sites(),
+                residues=sum(len(c) for c in model), chain_map=mapping, warnings=warnings)

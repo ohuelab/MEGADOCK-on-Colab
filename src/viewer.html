@@ -79,19 +79,18 @@
     drawing.replaceChildren(canvas);
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      status.textContent = 'Open the complex PDB files in the ZIP to inspect these poses.';
+      status.textContent = 'Open the complex mmCIF files in the ZIP to inspect these poses.';
       return;
     }
     style.innerHTML = '<option>Cα trace</option><option>Cα beads</option>';
     function trace(pdb) {
       const points = [];
       let prev;
-      for (const line of pdb.split('\n')) {
-        if (line.startsWith('TER')) prev = null;
-        if (!line.startsWith('ATOM  ') || line.slice(12,16).trim() !== 'CA') continue;
-        const [x,y,z] = [30,38,46].map(n => Number(line.slice(n,n+8)));
+      const atoms = Array.isArray(pdb) ? pdb : pdb.split('\n')
+        .filter(line => line.startsWith('ATOM  ') && line.slice(12,16).trim() === 'CA')
+        .map(line => [line[21], ...[30,38,46].map(n => Number(line.slice(n,n+8)))]);
+      for (const [chain,x,y,z] of atoms) {
         if (![x,y,z].every(Number.isFinite)) continue;
-        const chain = line[21];
         const link = prev && prev.chain === chain && Math.hypot(x-prev.x,y-prev.y,z-prev.z) < 4.7;
         points.push(prev = {x,y,z,chain,link});
       }
@@ -99,7 +98,7 @@
     }
     const models = [trace(receptor), ...poses.map(p => trace(p.pdb))];
     if (!models[0].length || !models[index+1].length) {
-      status.textContent = 'No Cα trace available. Open the PDB files in the ZIP.';
+      status.textContent = 'No Cα trace available. Open the mmCIF files in the ZIP.';
       return;
     }
     const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
@@ -218,7 +217,8 @@
       return true;
     } catch { return false; }
   }
-  if (window.$3Dmol) startViewer();
+  if (Array.isArray(receptor) || poses.some(p => Array.isArray(p.pdb))) localView();
+  else if (window.$3Dmol) startViewer();
   else if (navigator.onLine === false || !window.WebGLRenderingContext || !webGLReady()) localView();
   else {
     const lib = document.createElement('script');

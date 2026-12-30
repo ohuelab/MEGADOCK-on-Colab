@@ -30,7 +30,7 @@ def runtime_structure(entry):
 
 
 def get_inputs(root, receptor, ligand):
-    """Keep the bytes in memory for this cell only. Store just the prepared PDBs."""
+    """Keep the bytes in memory for this cell only. Store only the prepared structures."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="inputs-", dir=root))
@@ -58,8 +58,8 @@ def get_inputs(root, receptor, ligand):
         if role == "receptor":
             first_payload, first_label = payload, label
         try:
-            path = folder / f"{role}.pdb"
-            meta = prepare_structure(payload, chains, path)
+            meta = prepare_structure(payload, chains, folder / role)
+            path = folder / meta["filename"]
         except ValueError as exc:
             raise ValueError(f"{role.capitalize()}: {exc}") from exc
         meta.update(source=label, mode=mode, sha256=sha256(payload).hexdigest(),
@@ -67,8 +67,6 @@ def get_inputs(root, receptor, ligand):
         info[role] = meta
 
     rec, lig = info["receptor"], info["ligand"]
-    if rec["atoms"] + lig["atoms"] > 99999 or len(rec["chains"] + lig["chains"]) > 62:
-        raise ValueError("A complex PDB can hold 99,999 atoms and 62 chain IDs. Select fewer chains.")
     if rec["sha256"] == lig["sha256"] and set(rec["chains"]) & set(lig["chains"]):
         lig["warnings"].append("Both partners use the same chain(s). Check that self-docking is intended.")
     return folder, info
@@ -86,7 +84,7 @@ def show_inputs(info):
         cards.append(f"""
           <section style="flex:1 1 240px;border-top:4px solid {color};background:#f4f8fa;
                           border-radius:6px;padding:14px 18px;overflow-wrap:anywhere">
-            <div style="font-size:11px;letter-spacing:1.5px;color:{color}">{role.upper()}</div>
+            <div style="font-size:11px;letter-spacing:1.5px;color:{color}">{role.upper()} · {"mmCIF" if row["filename"].endswith(".cif") else "PDB"}</div>
             <div style="font-size:19px;font-weight:650;margin:5px 0">{escape(row["source"])} · {escape(ids)}</div>
             {row['residues']:,} residues &nbsp; / &nbsp; {row['atoms']:,} atoms {notices}
           </section>""")

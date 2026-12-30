@@ -1,4 +1,4 @@
-"""Offline input/ZIP checks against an existing 4.2.0 CPU build and the generated notebook."""
+"""Offline input/ZIP checks against the pinned MEGADOCK CPU build and generated notebook."""
 
 import csv
 import io
@@ -12,6 +12,8 @@ import types
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
+
+import gemmi
 
 
 repo = Path(__file__).resolve().parents[1]
@@ -29,7 +31,7 @@ assert 'predictions = "10800" #@param ["10800", "3600"]' in run
 
 
 def fragment(role, start):
-    """Use three complete residues from each 1GCQ chain to keep both full runs fast."""
+    """Use three complete residues from each 1GCQ chain to keep full runs fast."""
     rows = (src / "data" / f"1gcq_{role}.pdb").read_bytes().splitlines()
     return b"".join(line + b"\n" for line in rows
                     if line.startswith(b"ATOM  ") and start <= int(line[22:26]) < start + 3)
@@ -85,6 +87,30 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
 
     # Deliberately choose the same chain twice to exercise chain remapping.
     uploads = get_inputs(root, "Upload:B", "Upload:B")
+
+    # The upload picker returns bytes without an extension. Exercise both formats
+    # with anisotropic data and mmCIF coordinates that would be rounded in PDB.
+    structure = gemmi.read_structure_string(both)
+    atom = structure[0]["C"][0][0]
+    atom.aniso = gemmi.SMat33f(.1, .2, .3, .01, .02, .03)
+    pdb = structure.make_minimal_pdb().encode()
+    assert b"ANISOU" in pdb
+    files.upload_file = lambda dest: Path(dest).write_bytes(pdb)
+    folder, _ = get_inputs(root, "Upload:C", "Reuse:B")
+    assert b"ANISOU" not in (folder / "receptor.pdb").read_bytes()
+
+    structure[0]["C"].name = "LigandAB"
+    atom.pos.x += .0004
+    cif = structure.make_mmcif_document().as_string().encode()
+    assert b"_atom_site_anisotrop." in cif
+    files.upload_file = lambda dest: Path(dest).write_bytes(cif)
+    native = get_inputs(root, "1ABC:B", "Upload:LigandAB")
+    prepared_cif = (native[0] / "ligand.cif").read_bytes()
+    assert b"_atom_site_anisotrop." not in prepared_cif
+    prepared_atom = gemmi.read_structure_string(prepared_cif)[0]["LigandAB"][0][0]
+    assert abs(prepared_atom.pos.x - atom.pos.x) < 1e-6
+    assert (prepared_atom.occ, prepared_atom.b_iso) == (atom.occ, atom.b_iso)
+
     ns["prepared"] = uploads
     before, call, after = run.partition("\njob = docking_job(")
     assert call
@@ -105,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
     saved = []
     files.download = saved.append
     paths = set()
-    for count, per_rotation, inputs in ((10800, 3, uploads), (3600, 1, mixed)):
+    for count, per_rotation, inputs in ((10800, 3, uploads), (3600, 1, mixed), (3600, 1, native)):
         ns.update(predictions=str(count), prepared=inputs)
         exec(call + after, ns)
         job = ns["job"]
@@ -118,6 +144,10 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
             assert z.testzip() is None
             meta = json.loads(z.read("run.json"))
             args = meta["run"]["command"]
+            ligand = "ligand.cif" if inputs is native else "ligand.pdb"
+            for role, flag, name in (("receptor", "-R", "receptor.pdb"), ("ligand", "-L", ligand)):
+                assert args[args.index(flag) + 1] == meta["inputs"][role]["filename"] == name
+                assert z.read(name) == (inputs[0] / name).read_bytes()
             for option, value in (("-r", 3600), ("-t", per_rotation), ("-N", count), ("-o", "dock.out")):
                 assert args[args.index(option) + 1] == str(value)
             assert meta["exported_ranks"] == [1, 2, 3, 4, 5, 11]
@@ -132,6 +162,20 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
             assert len(atoms) == sum(v["atoms"] for v in meta["inputs"].values())
             assert [int(a[6:11]) for a in atoms] == list(range(1, len(atoms) + 1))
             assert set(a[21] for a in atoms) == set(ids["receptor"].values()) | set(ids["ligand"].values())
+            cif_pose = z.read("complexes/rank_0011.cif")
+            assert b"_atom_site_anisotrop." not in cif_pose
+            model = gemmi.read_structure_string(cif_pose)[0]
+            assert model.count_atom_sites() == len(atoms)
+            chains = meta["mmcif_chains"]
+            assert set(chains["receptor"].values()).isdisjoint(chains["ligand"].values())
+            assert {c.name for c in model} == (set(chains["receptor"].values()) |
+                                               set(chains["ligand"].values()))
+            pdb_model = gemmi.read_structure_string(z.read("complexes/rank_0011.pdb"))[0]
+            for left, right in zip(model.all(), pdb_model.all(), strict=True):
+                assert left.atom.name == right.atom.name
+                assert left.atom.pos.dist(right.atom.pos) < .001
+            if inputs is native:
+                assert chains["ligand"] == {"LigandAB": "LigandAB"}
             score = subprocess.check_output([src / "ppiscore", job["work"] / "dock.out", str(count)],
                                             text=True)
             assert f"E = {meta['ppi_score']:.4f}" in score
@@ -141,9 +185,23 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
                 ns["export_poses"](job, 5, bad)
     archive, _ = ns["export_poses"](job, 1, 1)
     with ZipFile(archive) as z:
-        assert [f for f in z.namelist() if f.startswith("complexes/")] == ["complexes/rank_0001.pdb"]
-    (job["work"] / "ligand.pdb").write_text("changed")
+        assert sorted(f for f in z.namelist() if f.startswith("complexes/")) == [
+            "complexes/rank_0001.cif", "complexes/rank_0001.pdb"]
+    (job["work"] / "ligand.cif").write_text("changed")
     with raises(ValueError) as exc:
         ns["export_poses"](job, 5, 1)
     assert "has changed" in str(exc.exception)
-print("PASS input modes, both prediction counts, scoring, chain remapping, export, download and reruns")
+
+    # A long author residue number must survive docking even without a PDB copy.
+    structure[0]["B"][0].seqid.num = 10001
+    cif = structure.make_mmcif_document().as_string().encode()
+    wide = get_inputs(root, "Upload:B", "Reuse:LigandAB")
+    job = ns["docking_job"](root, wide, 3600)
+    archive, _ = ns["export_poses"](job, 1, 1)
+    with ZipFile(archive) as z:
+        assert {"receptor.cif", "ligand.cif"} <= set(z.namelist())
+        assert "complexes/rank_0001.pdb" not in z.namelist()
+        assert json.loads(z.read("run.json"))["complex_chains"] is None
+        pose = gemmi.read_structure_string(z.read("complexes/rank_0001.cif"))
+        assert pose[0]["B"][0].seqid.num == 10001
+print("PASS PDB/mmCIF inputs, both prediction counts, scoring, chain remapping, export, download and reruns")

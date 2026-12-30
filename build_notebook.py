@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from textwrap import dedent
 
+from src.engine import MD_REVISION
+
 
 ROOT = Path(__file__).resolve().parent
 NAME = "MEGADOCK_on_Colab.ipynb"
@@ -48,14 +50,14 @@ intro = cell("welcome", f"""
 
     「ランタイム → すべてのセルを実行」で、1CGIのE鎖とI鎖を使った計算を試せます。初回のみビルドに数分かかります。
 
-    [Project](https://github.com/{REPO}) · [Command guide](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README.md) · [日本語ガイド](https://github.com/akiyamalab/MEGADOCK/blob/4.2.0/doc/README_ja.md)
+    [Project](https://github.com/{REPO}) · [Command guide](https://github.com/akiyamalab/MEGADOCK/blob/{MD_REVISION}/doc/README.md) · [日本語ガイド](https://github.com/akiyamalab/MEGADOCK/blob/{MD_REVISION}/doc/README_ja.md)
 """)
 
 inputs = form("choose-inputs", '''
     #@title 1 · Choose structures ｜ 構造を選ぶ
-    #@markdown Enter a PDB ID or select `Upload` for either partner. Add `:A` or `:A,B` to select chains.
+    #@markdown Enter a PDB ID or select `Upload` for a PDB or mmCIF file. Add `:A` or `:A,B` to select chains.
     #@markdown
-    #@markdown PDB IDを入力するか、手元のファイルを使う側で `Upload` を選択。鎖の指定例は `1CGI:E`、`Upload:A,B`。
+    #@markdown PDB IDを入力するか、PDB・mmCIFファイルを使う側で `Upload` を選択。鎖の指定例は `1CGI:E`、`Upload:A,B`。
     receptor = "1CGI:E" #@param ["1CGI:E", "Upload"] {allow-input: true}
     ligand = "1CGI:I" #@param ["1CGI:I", "Upload", "Reuse"] {allow-input: true}
     #@markdown One file, two chains ｜ 同じファイルの別の鎖を使う例　`Upload:A` ＋ `Reuse:B`
@@ -141,7 +143,9 @@ notes = cell("notes", f"""
 
     *E* は、最高点が保存された候補の平均を標準偏差の何倍上回るかを表す。全スコアが同じ場合は算出できない。表の目安は初期設定（3,600回転 × 各3候補、全10,800件を保存）に対応する。
 
-    The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) with WebGL. Offline or without WebGL, it switches to a rotatable Cα trace. The ZIP includes the complex PDBs and their chain IDs in `run.json`.
+    The viewer uses [3Dmol.js](https://3dmol.csb.pitt.edu/) with WebGL. Offline or without WebGL, it switches to a rotatable Cα trace. The ZIP includes mmCIF complexes, PDB copies where possible and chain mappings in `run.json`.
+
+    ZIPには複合体のmmCIFと鎖IDの対応表（`run.json`）を収録する。PDB形式で表せる場合はPDBも収録する。
 
     **Cite** · [Ohue, BMC Research Notes (2023)](https://doi.org/10.1186/s13104-023-06505-w) · [Ohue et al., Bioinformatics (2014)](https://doi.org/10.1093/bioinformatics/btu532)
 
