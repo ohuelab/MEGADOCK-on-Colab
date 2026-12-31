@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,9 @@ import gemmi
 
 repo = Path(__file__).resolve().parents[1]
 src = Path(sys.argv[1]).resolve()
+revision = run_path(str(repo / "src" / "engine.py"))["MD_REVISION"]
+if (src / ".git").exists():
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src, text=True).strip() == revision
 version = subprocess.check_output([src / "megadock", "--version"], text=True).strip()
 assert version == "MEGADOCK 4.2.0"
 file = repo / "MEGADOCK_on_Colab.ipynb"
@@ -115,11 +119,12 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
     before, call, after = run.partition("\njob = docking_job(")
     assert call
     exec(before, ns)
+    assert ns["MD_REVISION"] == revision, "Regenerate the notebook with build_notebook.py"
 
     def local_engine(root, device="Auto"):
         assert device == "Auto"
-        return dict(source=str(src), binary=str(src / "megadock"), version="4.2.0",
-                    gpu=None, device="CPU")
+        return dict(source=str(src), binary=str(src / "megadock"), version=ns["MD_VERSION"],
+                    revision=revision, gpu=None, device="CPU")
 
     ns["setup_engine"] = local_engine
     for invalid in (0, 7200):
@@ -143,6 +148,7 @@ with tempfile.TemporaryDirectory() as tmp, patch("IPython.display.display"):
         with ZipFile(saved.pop()) as z:
             assert z.testzip() is None
             meta = json.loads(z.read("run.json"))
+            assert meta["engine"]["revision"] == revision
             args = meta["run"]["command"]
             ligand = "ligand.cif" if inputs is native else "ligand.pdb"
             for role, flag, name in (("receptor", "-R", "receptor.pdb"), ("ligand", "-L", ligand)):

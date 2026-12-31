@@ -10,7 +10,7 @@ import time
 
 
 MD_VERSION = "4.2.0"
-MD_REVISION = "dd120635bb20efe39d36b67db4c3fa015da0c382"
+MD_REVISION = "4d61e9273cc07d3fffd3e6987d53e10d871a0f9f"
 MD_REPOSITORY = "https://github.com/akiyamalab/MEGADOCK.git"
 
 # nvidia-smi can succeed even when the driver cannot initialize the toolkit's

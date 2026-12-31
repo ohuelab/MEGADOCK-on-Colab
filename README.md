@@ -1,7 +1,7 @@
 ![MEGADOCK on Colab 4.2.0](assets/header.svg)
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb)
-[Notebook source](MEGADOCK_on_Colab.ipynb) · [日本語](#日本語) · [MEGADOCK source](https://github.com/akiyamalab/MEGADOCK/tree/dd120635bb20efe39d36b67db4c3fa015da0c382) · [Docker Hub](https://hub.docker.com/r/tonets/megadock)
+[Notebook source](MEGADOCK_on_Colab.ipynb) · [日本語](#日本語) · [MEGADOCK source](https://github.com/akiyamalab/MEGADOCK/tree/4d61e9273cc07d3fffd3e6987d53e10d871a0f9f) · [Docker Hub](https://hub.docker.com/r/tonets/megadock)
 
 Run protein-protein docking in Google Colab. Choose a PDB ID or upload a PDB or mmCIF file **independently for each partner**. Explore the ranked complexes in 3D and download a ZIP with the structures, scores and run settings.
 
@@ -31,12 +31,14 @@ Uploads go to your Colab runtime. Only use structures you may process there. Coo
 
 ## Settings and results
 
-Choose the number of predictions in step 2. Both options sample 3,600 rotations.
+Choose the number of predictions in step 2.
 
 | `predictions` | Poses per rotation | Use |
 | ---: | ---: | --- |
 | `10800` | 3 | Standard docking and PPI prediction (default) |
 | `3600` | 1 | Fast GPU docking |
+
+The 3,600-prediction GPU mode uses the optimized FFT length table. Both modes use the same 3,600 rotations.
 
 Step 3 shows the top five poses. Change `top_poses` or enter a specific `rank` and rerun just that cell.
 
@@ -66,17 +68,17 @@ For example, about 80% of the pairs with *E* > 12 in the earlier benchmark were 
 
 ## 日本語
 
-[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/dd120635bb20efe39d36b67db4c3fa015da0c382/doc/README_ja.md)
+[統合版をColabで開く](https://colab.research.google.com/github/ohuelab/MEGADOCK-on-Colab/blob/main/MEGADOCK_on_Colab.ipynb) · [入力画面の例](assets/colab-inputs.jpg) · [MEGADOCKのコマンドガイド](https://github.com/akiyamalab/MEGADOCK/blob/4d61e9273cc07d3fffd3e6987d53e10d871a0f9f/doc/README_ja.md)
 
 「ランタイム」から「すべてのセルを実行」を選ぶと、1CGIのE鎖とI鎖を使ってドッキングを試せます。初回のビルドには数分かかります。GPUが利用できる場合は、自動的にGPUで計算します。
 
 1. `receptor` と `ligand` の各欄にPDB IDを入力してください。手元のファイルを使う場合は、該当する欄で `Upload` を選びます。鎖を指定するときは `1CGI:E` や `Upload:A,B` のように入力します。同じファイルのA鎖とB鎖を使う場合は、`Upload:A` と `Reuse:B` を指定してください。Colabの「ファイル」に追加済みの構造は、`model.cif:A` のようにファイル名で指定できます。
-2. `predictions` で保存する候補数を選びます。PPI予測には標準の `10800`（各回転の上位3件）、GPUでの高速ドッキングには `3600`（各回転の1位）を選んでください。どちらも3,600回転で計算します。
+2. `predictions` で保存する候補数を選びます。PPI予測には標準の `10800`（各回転の上位3件）、GPUでの高速ドッキングには `3600`（各回転の1位）を選んでください。どちらも3,600回転で計算します。GPUで3,600件を計算する場合は、最適化済みのFFT長テーブルを使用します。
 3. スコアを選ぶと、表示する候補構造が切り替わります。`Overlay` を選ぶと、複数の候補を重ねて表示できます。結果を保存するには、`download_zip` にチェックを入れ、最後のコードセルだけを再実行してください。
 
 RCSBから取得した構造やアップロードしたmmCIFファイルは、鎖を選んだ後もmmCIFのまま計算に使います。PDBとmmCIFを組み合わせることもできます。計算には、最初のモデルに含まれる標準アミノ酸の重原子を使います。異方性変位の情報（`ANISOU`、`SIGUIJ` など）は除外し、占有率と等方性B因子は保持します。
 
-ZIPには複合体のmmCIFファイルが含まれます。PDB形式で表せる場合は、PDBファイルも含まれます。mmCIFでは複数文字の鎖IDを保持します。受容体とリガンドの鎖IDが重複した場合は、リガンド側の鎖IDに `_2` などを付けます。各形式の鎖IDの対応は `run.json` で確認できます。
+ZIPには複合体のmmCIFファイルが含まれます。PDB形式で表せる場合は、PDBファイルも含まれます。mmCIFでは複数文字の鎖IDを保持します。受容体とリガンドの鎖IDが重複した場合は、リガンド側の鎖IDに `_2` などを付けます。`run.json` には各形式の鎖IDの対応と、計算に使ったMEGADOCK 4.2.0のコミットID（`engine.revision`）が記録されます。
 
 エラー35（`cudaErrorInsufficientDriver`）は、選択されたCUDAランタイムがNVIDIAドライバを利用できない場合に発生します。最新版では、ほかに利用できるCUDA Toolkitがインストールされていれば、自動で切り替えてGPUで計算します。利用できるものがない場合は、理由を表示してCPUで計算を続けます。
 
@@ -102,7 +104,7 @@ GPUで再試行するには、最新版のノートブックを新しいGPUラ�
 
 ## Development
 
-The [notebook](MEGADOCK_on_Colab.ipynb) embeds its helpers and checks out [MEGADOCK `dd12063`](https://github.com/akiyamalab/MEGADOCK/commit/dd120635bb20efe39d36b67db4c3fa015da0c382), which adds native mmCIF support after the 4.2.0 release. It uses the native CPU or CUDA FFT implementation. No FFTW, cuFFT or CUDA Samples installation is needed. The former [myPDB notebook](MEGADOCK_on_Colab_myPDB.ipynb) keeps old bookmarks working by linking to the unified notebook.
+The [notebook](MEGADOCK_on_Colab.ipynb) embeds its helpers and checks out [MEGADOCK 4.2.0 at `4d61e92`](https://github.com/akiyamalab/MEGADOCK/commit/4d61e9273cc07d3fffd3e6987d53e10d871a0f9f). The full commit ID is recorded in `run.json` under `engine.revision`. The notebook uses the native CPU or CUDA FFT implementation. No FFTW, cuFFT or CUDA Samples installation is needed. The former [myPDB notebook](MEGADOCK_on_Colab_myPDB.ipynb) keeps old bookmarks working by linking to the unified notebook.
 
 Edit `src/` and `build_notebook.py`, then run `python3 build_notebook.py`. With Gemmi and IPython installed, run `python3 tests/smoke.py /path/to/MEGADOCK` against the pinned checkout built with `make cpu`. This test replaces the file picker and network calls with local data and runs MEGADOCK and decoygen. Run `python3 tests/cuda.py` with g++ to test device selection, including the driver mismatch, without a GPU.
 
